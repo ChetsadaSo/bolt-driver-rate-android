@@ -17,4 +17,13 @@
     <string name="reset_position">คืนตำแหน่งปุ่ม</string>
     <string name="privacy_notice">รูปหน้าจอและข้อความ OCR จะไม่ถูกบันทึกหรือส่งออกจากเครื่อง</string>
     <string name="safety_notice">ตั้งค่าและแก้ตัวเลขเฉพาะตอนรถจอดในที่ปลอดภัย</string>
+    <string name="notification_channel">ปุ่มลอยคำนวณค่าเที่ยว</string>
+    <string name="notification_title">ปุ่ม ฿/km กำลังทำงาน</string>
+    <string name="notification_body">แตะปุ่มลอยเพื่ออ่านค่าเที่ยว หรือกดหยุดที่นี่</string>
+    <string name="notification_stop">หยุด</string>
+    <string name="capture_blank_frame">จับภาพหน้าจอไม่ได้</string>
+    <string name="capture_review_values">กรุณาตรวจสอบตัวเลข</string>
+    <string name="capture_incomplete">อ่านข้อมูลไม่ครบ</string>
+    <string name="capture_read_failed">อ่านหน้าจอไม่สำเร็จ</string>
+    <string name="capture_permission_expired">สิทธิ์จับหน้าจอหมดอายุ</string>
 </resources>

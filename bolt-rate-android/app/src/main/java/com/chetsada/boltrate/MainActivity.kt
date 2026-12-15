@@ -1,14 +1,18 @@
 package com.chetsada.boltrate
 
 import android.app.Activity
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -36,7 +40,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.chetsada.boltrate.settings.AppSettings
 import com.chetsada.boltrate.settings.ButtonSize
-import com.chetsada.boltrate.setup.CaptureSessionGateway
+import com.chetsada.boltrate.capture.CaptureForegroundService
+import com.chetsada.boltrate.capture.CaptureServiceGateway
 import com.chetsada.boltrate.setup.CaptureState
 import com.chetsada.boltrate.setup.OverlayPermissionGateway
 import com.chetsada.boltrate.setup.SetupAction
@@ -44,7 +49,7 @@ import com.chetsada.boltrate.setup.SetupUiState
 import com.chetsada.boltrate.setup.SetupViewModel
 
 class MainActivity : ComponentActivity() {
-    private val sessionGateway = ActivitySessionGateway()
+    private lateinit var sessionGateway: CaptureServiceGateway
     private lateinit var viewModel: SetupViewModel
     private var screenState by mutableStateOf<SetupUiState?>(null)
 
@@ -63,8 +68,15 @@ class MainActivity : ComponentActivity() {
         refreshState()
     }
 
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) {
+        launchCapturePermission()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        sessionGateway = CaptureServiceGateway(this)
         viewModel = SetupViewModel(
             permissionGateway = object : OverlayPermissionGateway {
                 override fun isOverlayGranted(): Boolean = Settings.canDrawOverlays(this@MainActivity)
@@ -109,16 +121,27 @@ class MainActivity : ComponentActivity() {
                 ),
             )
             SetupAction.RequestCapturePermission -> {
-                val manager = getSystemService(MediaProjectionManager::class.java)
-                capturePermissionLauncher.launch(manager.createScreenCaptureIntent())
+                if (
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+                    PackageManager.PERMISSION_GRANTED
+                ) {
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    launchCapturePermission()
+                }
             }
             SetupAction.None -> refreshState()
         }
     }
 
     private fun onCapturePermissionGranted(resultCode: Int, data: Intent) {
-        // Task 5 consumes this one-time token immediately in the capture foreground service.
-        sessionGateway.pendingPermission = ProjectionPermission(resultCode, data)
+        CaptureForegroundService.start(this, resultCode, data)
+    }
+
+    private fun launchCapturePermission() {
+        val manager = getSystemService(MediaProjectionManager::class.java)
+        capturePermissionLauncher.launch(manager.createScreenCaptureIntent())
     }
 
     private fun refreshState() {
@@ -126,17 +149,6 @@ class MainActivity : ComponentActivity() {
         screenState = viewModel.uiState
     }
 
-    private data class ProjectionPermission(val resultCode: Int, val data: Intent)
-
-    private class ActivitySessionGateway : CaptureSessionGateway {
-        override var state: CaptureState = CaptureState.STOPPED
-        var pendingPermission: ProjectionPermission? = null
-
-        override fun stop() {
-            state = CaptureState.STOPPED
-            pendingPermission = null
-        }
-    }
 }
 
 @Composable
