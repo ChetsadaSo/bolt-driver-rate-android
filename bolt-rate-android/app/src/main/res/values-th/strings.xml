@@ -1,0 +1,20 @@
+<resources>
+    <string name="app_name">เรทคนขับ</string>
+    <string name="screen_title">คำนวณบาทต่อกิโลเมตร</string>
+    <string name="screen_subtitle">แตะปุ่มลอยบนหน้ารับงาน Bolt เพื่ออ่านยอดสุทธิและระยะทาง</string>
+    <string name="permission_title">สิทธิ์ที่จำเป็น</string>
+    <string name="overlay_permission_description">แสดงปุ่ม ฿/km ทับบนแอปอื่น</string>
+    <string name="capture_permission_description">จับหน้าจอเฉพาะช่วงที่เปิดใช้งาน แล้วประมวลผลในเครื่อง</string>
+    <string name="grant_overlay">อนุญาตปุ่มลอย</string>
+    <string name="start_button">เริ่มปุ่มลอย</string>
+    <string name="stop_button">หยุดปุ่มลอย</string>
+    <string name="button_size">ขนาดปุ่ม</string>
+    <string name="small">เล็ก</string>
+    <string name="medium">กลาง</string>
+    <string name="large">ใหญ่</string>
+    <string name="result_duration">แสดงผลนาน</string>
+    <string name="seconds_format">%1$d วินาที</string>
+    <string name="reset_position">คืนตำแหน่งปุ่ม</string>
+    <string name="privacy_notice">รูปหน้าจอและข้อความ OCR จะไม่ถูกบันทึกหรือส่งออกจากเครื่อง</string>
+    <string name="safety_notice">ตั้งค่าและแก้ตัวเลขเฉพาะตอนรถจอดในที่ปลอดภัย</string>
+</resources>
