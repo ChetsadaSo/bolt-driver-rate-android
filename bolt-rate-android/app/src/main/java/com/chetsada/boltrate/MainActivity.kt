@@ -1,9 +1,11 @@
 package com.chetsada.boltrate
 
 import android.app.Activity
+import android.annotation.SuppressLint
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
@@ -44,8 +46,10 @@ import androidx.compose.ui.unit.dp
 import com.chetsada.boltrate.settings.AppSettings
 import com.chetsada.boltrate.settings.ButtonSize
 import com.chetsada.boltrate.capture.CaptureForegroundService
+import com.chetsada.boltrate.capture.CaptureScope
 import com.chetsada.boltrate.capture.CaptureServiceGateway
 import com.chetsada.boltrate.capture.CaptureServiceStatus
+import com.chetsada.boltrate.capture.ScreenCaptureRequestPolicy
 import com.chetsada.boltrate.setup.CaptureState
 import com.chetsada.boltrate.setup.OverlayPermissionGateway
 import com.chetsada.boltrate.setup.SetupAction
@@ -150,9 +154,16 @@ class MainActivity : ComponentActivity() {
         CaptureForegroundService.start(this, resultCode, data)
     }
 
+    @SuppressLint("NewApi")
     private fun launchCapturePermission() {
         val manager = getSystemService(MediaProjectionManager::class.java)
-        capturePermissionLauncher.launch(manager.createScreenCaptureIntent())
+        val captureIntent = when (ScreenCaptureRequestPolicy.scopeForSdk(Build.VERSION.SDK_INT)) {
+            CaptureScope.DEFAULT_DISPLAY -> manager.createScreenCaptureIntent(
+                MediaProjectionConfig.createConfigForDefaultDisplay(),
+            )
+            CaptureScope.USER_CHOICE -> manager.createScreenCaptureIntent()
+        }
+        capturePermissionLauncher.launch(captureIntent)
     }
 
     private fun refreshState() {
