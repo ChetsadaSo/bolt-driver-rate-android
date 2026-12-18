@@ -13,6 +13,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -42,11 +45,13 @@ import com.chetsada.boltrate.settings.AppSettings
 import com.chetsada.boltrate.settings.ButtonSize
 import com.chetsada.boltrate.capture.CaptureForegroundService
 import com.chetsada.boltrate.capture.CaptureServiceGateway
+import com.chetsada.boltrate.capture.CaptureServiceStatus
 import com.chetsada.boltrate.setup.CaptureState
 import com.chetsada.boltrate.setup.OverlayPermissionGateway
 import com.chetsada.boltrate.setup.SetupAction
 import com.chetsada.boltrate.setup.SetupUiState
 import com.chetsada.boltrate.setup.SetupViewModel
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private lateinit var sessionGateway: CaptureServiceGateway
@@ -103,6 +108,12 @@ class MainActivity : ComponentActivity() {
                         onResetPosition = viewModel::resetOverlayPosition,
                     )
                 }
+            }
+        }
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                CaptureServiceStatus.states.collect { refreshState() }
             }
         }
     }

@@ -39,6 +39,15 @@ class OverlayStateTest {
         assertEquals(OverlayMode.Idle, machine.mode)
     }
 
+    @Test
+    fun `review keeps editable suggestion available`() {
+        val machine = OverlayStateMachine()
+
+        machine.showReview(values())
+
+        assertEquals(OverlayMode.Review(values()), machine.mode)
+    }
+
     private fun result() = RateResult(BigDecimal("74.3"), BigDecimal("11.74"))
 
     private fun values() = OfferValues(

@@ -13,6 +13,7 @@ sealed interface OverlayMode {
         val expiresAtMillis: Long,
     ) : OverlayMode
     data class Error(val message: String) : OverlayMode
+    data class Review(val values: OfferValues) : OverlayMode
 }
 
 class OverlayStateMachine {
@@ -38,6 +39,10 @@ class OverlayStateMachine {
 
     fun showError(message: String) {
         mode = OverlayMode.Error(message)
+    }
+
+    fun showReview(values: OfferValues) {
+        mode = OverlayMode.Review(values)
     }
 
     fun tick(nowMillis: Long) {

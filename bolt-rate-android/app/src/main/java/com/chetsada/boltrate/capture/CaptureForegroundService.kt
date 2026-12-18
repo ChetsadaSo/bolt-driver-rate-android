@@ -31,9 +31,13 @@ import com.chetsada.boltrate.settings.AppSettings
 import com.chetsada.boltrate.setup.CaptureSessionGateway
 import com.chetsada.boltrate.setup.CaptureState
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 class CaptureForegroundService : Service() {
@@ -150,18 +154,27 @@ class CaptureForegroundService : Service() {
                         val elements = ocrEngine.recognize(bitmap)
                         when (val result = offerRecognizer.analyze(elements)) {
                             is AnalysisResult.Success -> controller.showResult(result.rate, result.values)
-                            is AnalysisResult.Review -> controller.showError(
-                                getString(R.string.capture_review_values),
-                            )
+                            is AnalysisResult.Review -> {
+                                val suggestion = result.suggestion
+                                if (suggestion != null) {
+                                    controller.showReview(suggestion)
+                                } else {
+                                    controller.showError(getString(R.string.capture_review_values))
+                                }
+                            }
                             is AnalysisResult.Failure -> controller.showError(
                                 getString(R.string.capture_incomplete),
                             )
                         }
-                    } catch (_: Exception) {
-                        controller.showError(getString(R.string.capture_read_failed))
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        if (CaptureFailurePolicy.shouldRender(error, shuttingDown)) {
+                            controller.showError(getString(R.string.capture_read_failed))
+                        }
                     } finally {
                         bitmap.recycle()
-                        coordinator.onAnalysisFinished()
+                        if (!shuttingDown) coordinator.onAnalysisFinished()
                     }
                 }
             }
@@ -267,9 +280,22 @@ class CaptureForegroundService : Service() {
     }
 }
 
+class CaptureStatusStore(initialState: CaptureState = CaptureState.STOPPED) {
+    private val mutableStates = MutableStateFlow(initialState)
+    val states: StateFlow<CaptureState> = mutableStates.asStateFlow()
+    val state: CaptureState get() = mutableStates.value
+
+    fun update(state: CaptureState) {
+        mutableStates.value = state
+    }
+}
+
 object CaptureServiceStatus {
-    @Volatile
-    var state: CaptureState = CaptureState.STOPPED
+    private val store = CaptureStatusStore()
+    val states: StateFlow<CaptureState> get() = store.states
+    var state: CaptureState
+        get() = store.state
+        set(value) = store.update(value)
 }
 
 class CaptureServiceGateway(context: Context) : CaptureSessionGateway {

@@ -36,7 +36,8 @@ class CaptureSessionCoordinator {
     }
 
     fun onAnalyzeRequested(): Boolean {
-        if (state != CaptureSessionState.Active) return false
+        val retryable = state == CaptureSessionState.Error(CaptureFailure.BlankFrame)
+        if (state != CaptureSessionState.Active && !retryable) return false
         state = CaptureSessionState.Analysing
         return true
     }

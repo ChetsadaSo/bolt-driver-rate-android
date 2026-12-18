@@ -2,25 +2,48 @@ package com.chetsada.boltrate.recognition
 
 import java.math.BigDecimal
 
+data class CurrencyToken(
+    val value: BigDecimal,
+    val promotional: Boolean,
+    val markerCertain: Boolean,
+    val startIndex: Int,
+)
+
 object NumericNormalizer {
-    private val currencyPattern = Regex(
-        pattern = """(?:\+\s*)?(?:฿|[B8])\s*([0-9][0-9, ]*(?:\.[0-9]+)?)""",
+    private const val NUMBER = "(?:[1-9][0-9]{0,2}(?:,[0-9]{3})+|0|[1-9][0-9]*)(?:\\.[0-9]{1,2})?"
+    private val currencySymbolPattern = Regex(
+        pattern = "(?<![0-9A-Za-z.,])(\\+\\s*)?฿\\s*($NUMBER)(?![0-9.,])",
+    )
+    private val uncertainCurrencyPattern = Regex(
+        pattern = "(?<![0-9A-Za-z.,])(\\+\\s*)?([B8])\\s+($NUMBER)(?![0-9.,])",
         option = RegexOption.IGNORE_CASE,
     )
     private val distancePattern = Regex(
-        pattern = """([0-9]+(?:\.[0-9]+)?)\s*(?:k\s*m|กม\.?)""",
+        pattern = "(?<![0-9.,])([+-]?$NUMBER)\\s*(?:k\\s*m|กม\\.?)(?![A-Za-z0-9])",
         option = RegexOption.IGNORE_CASE,
     )
 
-    fun parseCurrency(text: String): BigDecimal? =
-        currencyPattern.find(text)?.groupValues?.get(1)?.toDecimal()
+    fun findCurrencyTokens(text: String): List<CurrencyToken> {
+        val certain = currencySymbolPattern.findAll(text).mapNotNull { match ->
+            match.groupValues[2].toDecimal()?.let { value ->
+                CurrencyToken(value, match.groupValues[1].isNotBlank(), true, match.range.first)
+            }
+        }
+        val uncertain = uncertainCurrencyPattern.findAll(text).mapNotNull { match ->
+            match.groupValues[3].toDecimal()?.let { value ->
+                CurrencyToken(value, match.groupValues[1].isNotBlank(), false, match.range.first)
+            }
+        }
+        return (certain + uncertain).sortedBy { it.startIndex }.toList()
+    }
+
+    fun parseCurrency(text: String): BigDecimal? = findCurrencyTokens(text).firstOrNull()?.value
 
     fun parseDistance(text: String): BigDecimal? =
         distancePattern.find(text)?.groupValues?.get(1)?.toDecimal()
 
     private fun String.toDecimal(): BigDecimal? =
         replace(",", "")
-            .replace(" ", "")
             .takeIf { it.isNotBlank() }
             ?.let { runCatching { BigDecimal(it) }.getOrNull() }
 }

@@ -29,7 +29,7 @@ class MlKitOcrEngine : AutoCloseable {
                                 right = (box.right / width).coerceIn(0f, 1f),
                                 bottom = (box.bottom / height).coerceIn(0f, 1f),
                             ),
-                            confidence = DEFAULT_CONFIDENCE,
+                            confidence = normalizeConfidence(line.confidence),
                         )
                     }
                 }
@@ -45,7 +45,8 @@ class MlKitOcrEngine : AutoCloseable {
         recognizer.close()
     }
 
-    private companion object {
-        const val DEFAULT_CONFIDENCE = .90f
+    companion object {
+        internal fun normalizeConfidence(value: Float): Float =
+            value.takeIf { it.isFinite() && it in 0f..1f } ?: 0f
     }
 }

@@ -12,6 +12,7 @@ import android.media.projection.MediaProjection
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.SystemClock
 import android.view.WindowManager
 
 class ProjectionFrameSource(
@@ -22,7 +23,10 @@ class ProjectionFrameSource(
     private val windowManager = appContext.getSystemService(WindowManager::class.java)
     private val imageThread = HandlerThread("driver-rate-capture").apply { start() }
     private val imageHandler = Handler(imageThread.looper)
-    private var pendingCallback: ((Bitmap?) -> Unit)? = null
+    private val pendingRequest = PendingFrameRequest<Bitmap>(FRAME_TIMEOUT_MILLIS)
+    private val frameTimeout = Runnable {
+        pendingRequest.expire(SystemClock.uptimeMillis())?.invoke(null)
+    }
     private var imageReader: ImageReader
     private val virtualDisplay: VirtualDisplay
 
@@ -45,10 +49,10 @@ class ProjectionFrameSource(
 
     fun captureNextFrame(callback: (Bitmap?) -> Unit) {
         imageHandler.post {
-            if (pendingCallback != null) {
+            if (!pendingRequest.start(SystemClock.uptimeMillis(), callback)) {
                 callback(null)
             } else {
-                pendingCallback = callback
+                imageHandler.postDelayed(frameTimeout, FRAME_TIMEOUT_MILLIS)
             }
         }
     }
@@ -72,7 +76,8 @@ class ProjectionFrameSource(
     }
 
     override fun close() {
-        pendingCallback = null
+        imageHandler.removeCallbacks(frameTimeout)
+        pendingRequest.cancel()
         virtualDisplay.release()
         imageReader.setOnImageAvailableListener(null, null)
         imageReader.close()
@@ -86,13 +91,13 @@ class ProjectionFrameSource(
 
     private fun onImageAvailable(source: ImageReader) {
         val image = source.acquireLatestImage() ?: return
-        val callback = pendingCallback
+        val callback = pendingRequest.complete()
         if (callback == null) {
             image.close()
             return
         }
 
-        pendingCallback = null
+        imageHandler.removeCallbacks(frameTimeout)
         val bitmap = runCatching { image.toBitmap() }.getOrNull()
         image.close()
         if (bitmap != null && isProbablyBlank(bitmap)) {
@@ -162,5 +167,6 @@ class ProjectionFrameSource(
         const val SAMPLE_GRID = 12
         const val BLANK_LUMA_RANGE = 4
         const val BLANK_AVERAGE_LUMA = 8
+        const val FRAME_TIMEOUT_MILLIS = 1_500L
     }
 }

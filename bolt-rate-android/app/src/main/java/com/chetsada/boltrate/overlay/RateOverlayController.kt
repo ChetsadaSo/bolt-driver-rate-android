@@ -131,6 +131,20 @@ class RateOverlayController(
         handler.postDelayed(::showIdle, ERROR_DURATION_MILLIS)
     }
 
+    fun showReview(values: OfferValues) {
+        ensureAttached()
+        handler.removeCallbacksAndMessages(null)
+        stateMachine.showReview(values)
+        currentValues = values
+        textView.visibility = View.VISIBLE
+        textView.text = appContext.getString(R.string.overlay_review)
+        textView.textSize = 14f
+        layoutParams.width = dp(190)
+        layoutParams.height = dp(68)
+        moveToSafeRail(layoutParams.x, layoutParams.y)
+        handler.postDelayed(::showIdle, REVIEW_DURATION_MILLIS)
+    }
+
     fun remove() {
         handler.removeCallbacksAndMessages(null)
         if (attached) {
@@ -231,5 +245,6 @@ class RateOverlayController(
     private companion object {
         const val HIDE_BEFORE_CAPTURE_MILLIS = 100L
         const val ERROR_DURATION_MILLIS = 4_000L
+        const val REVIEW_DURATION_MILLIS = 6_000L
     }
 }

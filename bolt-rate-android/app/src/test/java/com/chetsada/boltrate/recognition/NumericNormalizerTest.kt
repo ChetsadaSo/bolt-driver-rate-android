@@ -48,5 +48,29 @@ class NumericNormalizerTest {
 
         assertNull(NumericNormalizer.parseCurrency("ยอดสุทธิ"))
         assertNull(NumericNormalizer.parseCurrency("1520.20"))
+        assertNull(NumericNormalizer.parseCurrency("872.45"))
+    }
+
+    @Test
+    fun `preserves promotional and uncertain currency evidence`() {
+        val tokens = NumericNormalizer.findCurrencyTokens("รวม +฿322.64 ฿872.45")
+
+        assertEquals(2, tokens.size)
+        assertEquals(BigDecimal("322.64"), tokens[0].value)
+        assertEquals(true, tokens[0].promotional)
+        assertEquals(true, tokens[0].markerCertain)
+        assertEquals(BigDecimal("872.45"), tokens[1].value)
+        assertEquals(false, tokens[1].promotional)
+        assertEquals(true, tokens[1].markerCertain)
+
+        val uncertain = NumericNormalizer.findCurrencyTokens("B 872.45").single()
+        assertEquals(false, uncertain.markerCertain)
+    }
+
+    @Test
+    fun `parses complete distance tokens without truncating malformed input`() {
+        assertEquals(BigDecimal("1300"), NumericNormalizer.parseDistance("1,300 km"))
+        assertEquals(BigDecimal("-1.3"), NumericNormalizer.parseDistance("-1.3 km"))
+        assertNull(NumericNormalizer.parseDistance("1.2.3 km"))
     }
 }

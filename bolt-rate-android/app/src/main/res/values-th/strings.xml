@@ -35,4 +35,5 @@
     <string name="overlay_idle">฿/km</string>
     <string name="overlay_analysing">กำลังอ่าน…</string>
     <string name="overlay_result_format">%1$s ฿/km\n฿%2$s / %3$s km</string>
+    <string name="overlay_review">กรุณาตรวจสอบ\nแตะเพื่อแก้ไข</string>
 </resources>

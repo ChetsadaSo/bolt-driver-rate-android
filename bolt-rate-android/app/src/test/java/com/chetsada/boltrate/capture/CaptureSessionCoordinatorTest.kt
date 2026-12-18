@@ -85,6 +85,16 @@ class CaptureSessionCoordinatorTest {
         assertEquals(CaptureSessionState.Stopped, coordinator.state)
     }
 
+    @Test
+    fun `blank frame can be retried in the same active session`() {
+        val coordinator = activeCoordinator()
+        assertTrue(coordinator.onAnalyzeRequested())
+        coordinator.onFrameResult(hasFrame = false)
+
+        assertTrue(coordinator.onAnalyzeRequested())
+        assertEquals(CaptureSessionState.Analysing, coordinator.state)
+    }
+
     private fun activeCoordinator() = CaptureSessionCoordinator().apply {
         requestConsent()
         onConsentResult(granted = true, tokenId = "token-1")
