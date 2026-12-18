@@ -15,7 +15,7 @@
     <string name="result_duration">แสดงผลนาน</string>
     <string name="seconds_format">%1$d วินาที</string>
     <string name="reset_position">คืนตำแหน่งปุ่ม</string>
-    <string name="privacy_notice">รูปหน้าจอและข้อความ OCR จะไม่ถูกบันทึกหรือส่งออกจากเครื่อง</string>
+    <string name="privacy_notice">รูปหน้าจอและข้อความ OCR จะไม่ถูกบันทึกหรือส่งออกจากเครื่อง อินเทอร์เน็ตใช้เฉพาะตรวจและดาวน์โหลดอัปเดต</string>
     <string name="safety_notice">ตั้งค่าและแก้ตัวเลขเฉพาะตอนรถจอดในที่ปลอดภัย</string>
     <string name="notification_channel">ปุ่มลอยคำนวณค่าเที่ยว</string>
     <string name="notification_title">ปุ่ม ฿/km กำลังทำงาน</string>
@@ -36,4 +36,16 @@
     <string name="overlay_analysing">กำลังอ่าน…</string>
     <string name="overlay_result_format">%1$s ฿/km\n฿%2$s / %3$s km</string>
     <string name="overlay_review">กรุณาตรวจสอบ\nแตะเพื่อแก้ไข</string>
+    <string name="update_title">อัปเดตแอป</string>
+    <string name="update_status_idle">เวอร์ชันปัจจุบัน %1$s</string>
+    <string name="update_status_checking">กำลังตรวจสอบเวอร์ชัน…</string>
+    <string name="update_status_current">เวอร์ชัน %1$s เป็นรุ่นล่าสุดแล้ว</string>
+    <string name="update_status_available">มีเวอร์ชัน %1$s พร้อมดาวน์โหลด</string>
+    <string name="update_status_downloading">กำลังดาวน์โหลดและตรวจสอบไฟล์…</string>
+    <string name="update_status_ready">เวอร์ชัน %1$s พร้อมติดตั้ง</string>
+    <string name="update_status_error">ตรวจสอบอัปเดตไม่สำเร็จ กรุณาลองใหม่</string>
+    <string name="update_check">ตรวจสอบอัปเดต</string>
+    <string name="update_download">ดาวน์โหลดและติดตั้ง</string>
+    <string name="update_install">ติดตั้งอัปเดต</string>
+    <string name="update_please_wait">กรุณารอ…</string>
 </resources>

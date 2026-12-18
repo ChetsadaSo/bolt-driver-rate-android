@@ -55,12 +55,21 @@ import com.chetsada.boltrate.setup.OverlayPermissionGateway
 import com.chetsada.boltrate.setup.SetupAction
 import com.chetsada.boltrate.setup.SetupUiState
 import com.chetsada.boltrate.setup.SetupViewModel
+import com.chetsada.boltrate.update.UpdateClient
+import com.chetsada.boltrate.update.UpdateInstaller
+import com.chetsada.boltrate.update.UpdateStateMachine
+import com.chetsada.boltrate.update.UpdateUiState
+import java.io.File
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private lateinit var sessionGateway: CaptureServiceGateway
     private lateinit var viewModel: SetupViewModel
+    private lateinit var updateStateMachine: UpdateStateMachine
+    private val updateClient = UpdateClient()
+    private val updateInstaller by lazy { UpdateInstaller(this) }
     private var screenState by mutableStateOf<SetupUiState?>(null)
+    private var updateState by mutableStateOf<UpdateUiState>(UpdateUiState.Idle)
 
     private val overlayPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -83,6 +92,12 @@ class MainActivity : ComponentActivity() {
         launchCapturePermission()
     }
 
+    private val installPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) {
+        installReadyUpdate()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         sessionGateway = CaptureServiceGateway(this)
@@ -93,6 +108,7 @@ class MainActivity : ComponentActivity() {
             sessionGateway = sessionGateway,
             settings = AppSettings(this),
         )
+        updateStateMachine = UpdateStateMachine(BuildConfig.VERSION_CODE)
         refreshState()
 
         setContent {
@@ -110,6 +126,9 @@ class MainActivity : ComponentActivity() {
                             refreshState()
                         },
                         onResetPosition = viewModel::resetOverlayPosition,
+                        updateState = updateState,
+                        currentVersion = BuildConfig.VERSION_NAME,
+                        onUpdateAction = ::handleUpdateAction,
                     )
                 }
             }
@@ -171,6 +190,61 @@ class MainActivity : ComponentActivity() {
         screenState = viewModel.uiState
     }
 
+    private fun handleUpdateAction() {
+        when (val state = updateState) {
+            UpdateUiState.Idle,
+            UpdateUiState.Current,
+            UpdateUiState.Error,
+            -> checkForUpdate()
+            is UpdateUiState.Available -> downloadUpdate(state.release)
+            is UpdateUiState.ReadyToInstall -> requestInstall(state)
+            UpdateUiState.Checking,
+            is UpdateUiState.Downloading,
+            -> Unit
+        }
+    }
+
+    private fun checkForUpdate() {
+        updateStateMachine.onCheckStarted()
+        publishUpdateState()
+        lifecycleScope.launch {
+            updateClient.check()
+                .onSuccess(updateStateMachine::onCheckSucceeded)
+                .onFailure { updateStateMachine.onFailure() }
+            publishUpdateState()
+        }
+    }
+
+    private fun downloadUpdate(release: com.chetsada.boltrate.update.UpdateRelease) {
+        updateStateMachine.onDownloadStarted(release)
+        publishUpdateState()
+        lifecycleScope.launch {
+            val destination = File(cacheDir, "updates/bolt-rate-${release.versionCode}.apk")
+            updateClient.download(release, destination)
+                .onSuccess { updateStateMachine.onDownloadSucceeded(release, it) }
+                .onFailure { updateStateMachine.onFailure() }
+            publishUpdateState()
+            installReadyUpdate()
+        }
+    }
+
+    private fun requestInstall(state: UpdateUiState.ReadyToInstall) {
+        if (updateInstaller.canRequestInstall()) {
+            startActivity(updateInstaller.installIntent(state.apk))
+        } else {
+            installPermissionLauncher.launch(updateInstaller.permissionIntent())
+        }
+    }
+
+    private fun installReadyUpdate() {
+        val ready = updateState as? UpdateUiState.ReadyToInstall ?: return
+        if (updateInstaller.canRequestInstall()) requestInstall(ready)
+    }
+
+    private fun publishUpdateState() {
+        updateState = updateStateMachine.state
+    }
+
 }
 
 @Composable
@@ -180,6 +254,9 @@ private fun SetupScreen(
     onButtonSize: (ButtonSize) -> Unit,
     onDuration: (Int) -> Unit,
     onResetPosition: () -> Unit,
+    updateState: UpdateUiState,
+    currentVersion: String,
+    onUpdateAction: () -> Unit,
 ) {
     Surface(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -241,11 +318,68 @@ private fun SetupScreen(
                 Text(stringResource(R.string.reset_position))
             }
 
+            UpdateCard(
+                state = updateState,
+                currentVersion = currentVersion,
+                onAction = onUpdateAction,
+            )
+
             Spacer(Modifier.height(4.dp))
             InfoCard(
                 title = stringResource(R.string.privacy_notice),
                 lines = listOf(stringResource(R.string.safety_notice)),
             )
+        }
+    }
+}
+
+@Composable
+private fun UpdateCard(
+    state: UpdateUiState,
+    currentVersion: String,
+    onAction: () -> Unit,
+) {
+    val status = when (state) {
+        UpdateUiState.Idle -> stringResource(R.string.update_status_idle, currentVersion)
+        UpdateUiState.Checking -> stringResource(R.string.update_status_checking)
+        UpdateUiState.Current -> stringResource(R.string.update_status_current, currentVersion)
+        is UpdateUiState.Available -> stringResource(
+            R.string.update_status_available,
+            state.release.versionName,
+        )
+        is UpdateUiState.Downloading -> stringResource(R.string.update_status_downloading)
+        is UpdateUiState.ReadyToInstall -> stringResource(
+            R.string.update_status_ready,
+            state.release.versionName,
+        )
+        UpdateUiState.Error -> stringResource(R.string.update_status_error)
+    }
+    val button = when (state) {
+        is UpdateUiState.Available -> stringResource(R.string.update_download)
+        is UpdateUiState.ReadyToInstall -> stringResource(R.string.update_install)
+        UpdateUiState.Checking,
+        is UpdateUiState.Downloading,
+        -> stringResource(R.string.update_please_wait)
+        else -> stringResource(R.string.update_check)
+    }
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(stringResource(R.string.update_title), fontWeight = FontWeight.SemiBold)
+            Text(status)
+            Button(
+                onClick = onAction,
+                enabled = state != UpdateUiState.Checking && state !is UpdateUiState.Downloading,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(button)
+            }
         }
     }
 }
