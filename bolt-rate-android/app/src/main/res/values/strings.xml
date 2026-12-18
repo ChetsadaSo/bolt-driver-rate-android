@@ -26,4 +26,13 @@
     <string name="capture_incomplete">อ่านข้อมูลไม่ครบ</string>
     <string name="capture_read_failed">อ่านหน้าจอไม่สำเร็จ</string>
     <string name="capture_permission_expired">สิทธิ์จับหน้าจอหมดอายุ</string>
+    <string name="correction_title">ตรวจสอบตัวเลข</string>
+    <string name="correction_fare">ยอดสุทธิ (บาท)</string>
+    <string name="correction_pickup">ระยะไปรับ (กม.)</string>
+    <string name="correction_trip">ระยะส่ง (กม.)</string>
+    <string name="correction_total">ระยะรวม (กม.)</string>
+    <string name="correction_done">เสร็จ</string>
+    <string name="overlay_idle">฿/km</string>
+    <string name="overlay_analysing">กำลังอ่าน…</string>
+    <string name="overlay_result_format">%1$s ฿/km\n฿%2$s / %3$s km</string>
 </resources>

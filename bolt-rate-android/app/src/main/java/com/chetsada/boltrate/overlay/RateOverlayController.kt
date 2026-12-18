@@ -47,6 +47,10 @@ class RateOverlayController(
         textSize = 15f
         setBackgroundResource(R.drawable.overlay_button)
         elevation = 10f * density
+        setOnClickListener {
+            val values = currentValues
+            if (values != null) onCorrectionRequested(values) else onAnalyzeRequested()
+        }
         setOnTouchListener(DragTouchListener())
     }
 
@@ -66,7 +70,7 @@ class RateOverlayController(
         handler.removeCallbacksAndMessages(null)
         stateMachine.collapse()
         currentValues = null
-        textView.text = "฿/km"
+        textView.text = appContext.getString(R.string.overlay_idle)
         textView.textSize = 15f
         textView.visibility = View.VISIBLE
         layoutParams.width = idleSizePx()
@@ -86,7 +90,7 @@ class RateOverlayController(
         stateMachine.showAnalysing()
         currentValues = null
         textView.visibility = View.VISIBLE
-        textView.text = "กำลังอ่าน…"
+        textView.text = appContext.getString(R.string.overlay_analysing)
         textView.textSize = 14f
         layoutParams.width = dp(126)
         layoutParams.height = dp(54)
@@ -101,14 +105,12 @@ class RateOverlayController(
         stateMachine.showResult(result, values, SystemClock.uptimeMillis(), durationMillis)
         textView.visibility = View.VISIBLE
         textView.textSize = 15f
-        textView.text = buildString {
-            append(numberFormat.format(result.bahtPerKm))
-            append(" ฿/km\n฿")
-            append(numberFormat.format(values.fare))
-            append(" / ")
-            append(distanceFormat.format(result.totalKm))
-            append(" km")
-        }
+        textView.text = appContext.getString(
+            R.string.overlay_result_format,
+            numberFormat.format(result.bahtPerKm),
+            numberFormat.format(values.fare),
+            distanceFormat.format(result.totalKm),
+        )
         layoutParams.width = dp(190)
         layoutParams.height = dp(76)
         moveToSafeRail(layoutParams.x, layoutParams.y)
@@ -218,10 +220,7 @@ class RateOverlayController(
                     return true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!dragging) {
-                        val values = currentValues
-                        if (values != null) onCorrectionRequested(values) else onAnalyzeRequested()
-                    }
+                    if (!dragging) view.performClick()
                     return true
                 }
             }

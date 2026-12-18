@@ -20,6 +20,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.chetsada.boltrate.MainActivity
 import com.chetsada.boltrate.R
+import com.chetsada.boltrate.correction.CorrectionActivity
 import com.chetsada.boltrate.domain.OfferValues
 import com.chetsada.boltrate.overlay.RateOverlayController
 import com.chetsada.boltrate.recognition.AnalysisResult
@@ -168,8 +169,11 @@ class CaptureForegroundService : Service() {
     }
 
     private fun openCorrection(values: OfferValues) {
-        // Task 6 replaces this hint with the correction activity.
-        overlay?.showError(getString(R.string.capture_review_values))
+        overlay?.showIdle()
+        startActivity(
+            CorrectionActivity.createIntent(this, values)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
     }
 
     private fun handleProjectionRevoked() {
@@ -222,7 +226,6 @@ class CaptureForegroundService : Service() {
     }
 
     private fun createNotificationChannel() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
             NotificationChannel(

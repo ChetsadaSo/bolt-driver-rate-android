@@ -32,6 +32,14 @@ android {
     buildFeatures {
         compose = true
     }
+
+    lint {
+        disable += setOf(
+            "AndroidGradlePluginVersion",
+            "GradleDependency",
+            "ChromeOsAbiSupport",
+        )
+    }
 }
 
 dependencies {
