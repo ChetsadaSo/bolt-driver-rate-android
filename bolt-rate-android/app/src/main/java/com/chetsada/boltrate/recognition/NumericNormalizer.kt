@@ -11,6 +11,8 @@ data class CurrencyToken(
 
 object NumericNormalizer {
     private const val NUMBER = "(?:[1-9][0-9]{0,2}(?:,[0-9]{3})+|0|[1-9][0-9]*)(?:\\.[0-9]{1,2})?"
+    private const val DECIMAL_NUMBER = "(?:[1-9][0-9]{0,2}(?:,[0-9]{3})+|0|[1-9][0-9]*)\\.[0-9]{1,2}"
+    private const val DISTANCE_NUMBER = "(?:[1-9][0-9]{0,2}(?:,[0-9]{3})+|0|[1-9][0-9]*)(?:[.:][0-9]{1,2})?"
     private val currencySymbolPattern = Regex(
         pattern = "(?<![0-9A-Za-z.,])(\\+\\s*)?฿\\s*($NUMBER)(?![0-9.,])",
     )
@@ -18,8 +20,16 @@ object NumericNormalizer {
         pattern = "(?<![0-9A-Za-z.,])(\\+\\s*)?([B8])\\s+($NUMBER)(?![0-9.,])",
         option = RegexOption.IGNORE_CASE,
     )
+    private val joinedOcrCurrencyPattern = Regex(
+        pattern = "(?<![0-9A-Za-z.,])(\\+\\s*)?(B)($DECIMAL_NUMBER)(?![0-9.,])",
+        option = RegexOption.IGNORE_CASE,
+    )
+    private val compactOcrCurrencyPattern = Regex(
+        pattern = "(?<![0-9A-Za-z.,])(\\+\\s*)?(B)([0-9]{3,6})(?![0-9.,])",
+        option = RegexOption.IGNORE_CASE,
+    )
     private val distancePattern = Regex(
-        pattern = "(?<![0-9.,])([+-]?$NUMBER)\\s*(?:k\\s*m|กม\\.?)(?![A-Za-z0-9])",
+        pattern = "(?<![0-9.,])([+-]?$DISTANCE_NUMBER)\\s*(?:k\\s*m|กม\\.?)(?![A-Za-z0-9])",
         option = RegexOption.IGNORE_CASE,
     )
 
@@ -34,7 +44,17 @@ object NumericNormalizer {
                 CurrencyToken(value, match.groupValues[1].isNotBlank(), false, match.range.first)
             }
         }
-        return (certain + uncertain).sortedBy { it.startIndex }.toList()
+        val joinedOcr = joinedOcrCurrencyPattern.findAll(text).mapNotNull { match ->
+            match.groupValues[3].toDecimal()?.let { value ->
+                CurrencyToken(value, match.groupValues[1].isNotBlank(), true, match.range.first)
+            }
+        }
+        val compactOcr = compactOcrCurrencyPattern.findAll(text).mapNotNull { match ->
+            match.groupValues[3].toCentsDecimal()?.let { value ->
+                CurrencyToken(value, match.groupValues[1].isNotBlank(), true, match.range.first)
+            }
+        }
+        return (certain + uncertain + joinedOcr + compactOcr).sortedBy { it.startIndex }.toList()
     }
 
     fun parseCurrency(text: String): BigDecimal? = findCurrencyTokens(text).firstOrNull()?.value
@@ -44,6 +64,10 @@ object NumericNormalizer {
 
     private fun String.toDecimal(): BigDecimal? =
         replace(",", "")
+            .replace(':', '.')
             .takeIf { it.isNotBlank() }
             ?.let { runCatching { BigDecimal(it) }.getOrNull() }
+
+    private fun String.toCentsDecimal(): BigDecimal? =
+        dropLast(2).plus(".").plus(takeLast(2)).toDecimal()
 }
