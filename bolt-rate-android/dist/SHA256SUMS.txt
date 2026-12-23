@@ -1,1 +1,1 @@
-a89c97cef4aab39c8f4cd8f123a08eb16d4ec26c812539abd74cf239f1265e64  bolt-rate-debug.apk
+d748af3a1528aaa5f61665b1db81b3bc4a1e35d3c48b05989135eb04f65f4710  bolt-rate-debug.apk

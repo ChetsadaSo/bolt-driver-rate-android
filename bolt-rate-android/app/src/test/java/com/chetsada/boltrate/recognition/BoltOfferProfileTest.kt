@@ -9,6 +9,36 @@ class BoltOfferProfileTest {
     private val profile = BoltOfferProfile()
 
     @Test
+    fun `recognizes values from real Android OCR when baht decimal and distance dot are dropped`() {
+        val result = profile.recognize(
+            listOf(
+                e("B80513 (pangnß)", .072f, .611f, .528f, .647f, confidence = .625f),
+                e("2 unñ • 2.1 km", .152f, .717f, .445f, .742f, confidence = .552f),
+                e("130 wnñ •109:1 km", .139f, .778f, .547f, .804f, confidence = .606f),
+            ),
+        ).recognized()
+
+        assertEquals("805.13".bd(), result.values.fare)
+        assertEquals("2.1".bd(), result.values.pickupKm)
+        assertEquals("109.1".bd(), result.values.tripKm)
+    }
+
+    @Test
+    fun `recognizes XL offer when Android OCR joins the baht marker to a decimal fare`() {
+        val result = profile.recognize(
+            listOf(
+                e("B490.21 (uanqnâ)", .067f, .569f, .484f, .604f, confidence = .578f),
+                e("28 unñ 10.7 km", .136f, .690f, .465f, .713f, confidence = .715f),
+                e("o 72 unñ 38.3 km", .093f, .769f, .475f, .792f, confidence = .694f),
+            ),
+        ).recognized()
+
+        assertEquals("490.21".bd(), result.values.fare)
+        assertEquals("10.7".bd(), result.values.pickupKm)
+        assertEquals("38.3".bd(), result.values.tripKm)
+    }
+
+    @Test
     fun `recognizes Basic offer and ignores map duplicate`() {
         val result = profile.recognize(
             listOf(

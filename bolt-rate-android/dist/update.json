@@ -1,6 +1,6 @@
 {
-  "versionCode": 2,
-  "versionName": "0.2.0",
-  "apkUrl": "https://github.com/ChetsadaSo/bolt-driver-rate-android/releases/download/v0.2.0/bolt-rate-debug.apk",
-  "sha256": "a89c97cef4aab39c8f4cd8f123a08eb16d4ec26c812539abd74cf239f1265e64"
+  "versionCode": 4,
+  "versionName": "0.2.2",
+  "apkUrl": "https://github.com/ChetsadaSo/bolt-driver-rate-android/releases/download/v0.2.2/bolt-rate-debug.apk",
+  "sha256": "d748af3a1528aaa5f61665b1db81b3bc4a1e35d3c48b05989135eb04f65f4710"
 }

@@ -139,46 +139,49 @@ class CaptureForegroundService : Service() {
         val controller = overlay ?: return
         if (!coordinator.onAnalyzeRequested()) return
 
-        controller.hideForCapture {
-            source.captureNextFrame { bitmap ->
-                serviceScope.launch {
-                    if (bitmap == null) {
-                        coordinator.onFrameResult(false)
-                        controller.showError(getString(R.string.capture_blank_frame))
-                        return@launch
-                    }
+        CaptureStartSequence.start(
+            hideOverlay = controller::hideForCapture,
+            requestFrame = {
+                source.captureNextFrame { bitmap ->
+                    serviceScope.launch {
+                        if (bitmap == null) {
+                            coordinator.onFrameResult(false)
+                            controller.showError(getString(R.string.capture_blank_frame))
+                            return@launch
+                        }
 
-                    coordinator.onFrameResult(true)
-                    controller.showAnalysing()
-                    try {
-                        val elements = ocrEngine.recognize(bitmap)
-                        when (val result = offerRecognizer.analyze(elements)) {
-                            is AnalysisResult.Success -> controller.showResult(result.rate, result.values)
-                            is AnalysisResult.Review -> {
-                                val suggestion = result.suggestion
-                                if (suggestion != null) {
-                                    controller.showReview(suggestion)
-                                } else {
-                                    controller.showError(getString(R.string.capture_review_values))
+                        coordinator.onFrameResult(true)
+                        controller.showAnalysing()
+                        try {
+                            val elements = ocrEngine.recognize(bitmap)
+                            when (val result = offerRecognizer.analyze(elements)) {
+                                is AnalysisResult.Success -> controller.showResult(result.rate, result.values)
+                                is AnalysisResult.Review -> {
+                                    val suggestion = result.suggestion
+                                    if (suggestion != null) {
+                                        controller.showReview(suggestion)
+                                    } else {
+                                        controller.showError(getString(R.string.capture_review_values))
+                                    }
                                 }
+                                is AnalysisResult.Failure -> controller.showError(
+                                    getString(R.string.capture_incomplete),
+                                )
                             }
-                            is AnalysisResult.Failure -> controller.showError(
-                                getString(R.string.capture_incomplete),
-                            )
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            if (CaptureFailurePolicy.shouldRender(error, shuttingDown)) {
+                                controller.showError(getString(R.string.capture_read_failed))
+                            }
+                        } finally {
+                            bitmap.recycle()
+                            if (!shuttingDown) coordinator.onAnalysisFinished()
                         }
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (error: Exception) {
-                        if (CaptureFailurePolicy.shouldRender(error, shuttingDown)) {
-                            controller.showError(getString(R.string.capture_read_failed))
-                        }
-                    } finally {
-                        bitmap.recycle()
-                        if (!shuttingDown) coordinator.onAnalysisFinished()
                     }
                 }
-            }
-        }
+            },
+        )
     }
 
     private fun openCorrection(values: OfferValues) {

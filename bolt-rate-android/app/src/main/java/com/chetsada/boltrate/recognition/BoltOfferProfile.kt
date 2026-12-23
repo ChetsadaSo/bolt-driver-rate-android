@@ -103,6 +103,6 @@ class BoltOfferProfile : OfferProfile {
         const val CARD_BOTTOM = .94f
         const val ROW_GAP = .02f
         const val MAX_GROUP_HEIGHT = .28f
-        const val MIN_CONFIDENCE = .65f
+        const val MIN_CONFIDENCE = .50f
     }
 }
