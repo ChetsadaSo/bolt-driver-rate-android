@@ -78,11 +78,10 @@ class RateOverlayController(
         moveToSafeRail(layoutParams.x, layoutParams.y)
     }
 
-    fun hideForCapture(onHidden: () -> Unit) {
+    fun hideForCapture() {
         ensureAttached()
         stateMachine.hideForCapture()
         textView.visibility = View.INVISIBLE
-        handler.postDelayed(onHidden, HIDE_BEFORE_CAPTURE_MILLIS)
     }
 
     fun showAnalysing() {
@@ -243,7 +242,6 @@ class RateOverlayController(
     }
 
     private companion object {
-        const val HIDE_BEFORE_CAPTURE_MILLIS = 100L
         const val ERROR_DURATION_MILLIS = 4_000L
         const val REVIEW_DURATION_MILLIS = 6_000L
     }
