@@ -107,6 +107,128 @@ class OcrConsensusResolverTest {
         assertEquals(primary, result)
     }
 
+    @Test
+    fun `returns one explicit total when both OCR engines agree`() {
+        val values = OfferValues("900.00".bd(), null, null, "150".bd())
+        val primary = AnalysisResult.Success(values, RateCalculator.calculate(values).getOrThrow(), .8f)
+        val secondary = AnalysisResult.Review(values, "low_ocr_confidence")
+
+        val result = resolver.resolve(primary, secondary, emptyList())
+
+        assertEquals(primary, result)
+    }
+
+    @Test
+    fun `keeps all three bundled distances when the other OCR sees only two`() {
+        val bundledValues = OfferValues("1200.00".bd(), null, null, "57.5".bd())
+        val bundled = AnalysisResult.Success(
+            bundledValues,
+            RateCalculator.calculate(bundledValues).getOrThrow(),
+            .8f,
+        )
+        val partial = success("1200.00", "5", "40.5", .75f)
+        val bundledElements = listOf(
+            e("B1200.00", .30f),
+            e("5 km", .45f),
+            e("40.5 km", .58f),
+            e("12 km", .72f),
+        )
+        val partialElements = listOf(
+            e("B1200.00", .30f),
+            e("5 km", .45f),
+            e("40.5 km", .58f),
+        )
+
+        val result = resolver.resolve(bundled, partial, bundledElements, partialElements)
+
+        assertEquals(bundled, result)
+    }
+
+    @Test
+    fun `uses the OCR that sees more distance rows regardless of engine order`() {
+        val partial = success("1200.00", "5", "40.5", .8f)
+        val bundledValues = OfferValues("1200.00".bd(), null, null, "57.5".bd())
+        val bundled = AnalysisResult.Success(
+            bundledValues,
+            RateCalculator.calculate(bundledValues).getOrThrow(),
+            .75f,
+        )
+        val partialElements = listOf(
+            e("B1200.00", .30f),
+            e("5 km", .45f),
+            e("40.5 km", .58f),
+        )
+        val bundledElements = listOf(
+            e("B1200.00", .30f),
+            e("5 km", .45f),
+            e("40.5 km", .58f),
+            e("12 km", .72f),
+        )
+
+        val result = resolver.resolve(partial, bundled, partialElements, bundledElements)
+
+        assertEquals(bundled, result)
+    }
+
+    @Test
+    fun `restores a leading fare digit confirmed by the other OCR`() {
+        val primary = success("251.36", "5.1", "624", .65f)
+        val secondaryValues = values("4251.36", "5.1", "624")
+        val secondary = AnalysisResult.Review(secondaryValues, "low_ocr_confidence")
+        val primaryElements = listOf(
+            e("B251.36", .37f, .65f),
+            e("5.1 km", .56f, .65f),
+            e("624 km", .68f, .65f),
+        )
+        val secondaryElements = listOf(
+            e("B4, 251. 36", .37f, .76f),
+            e("5.1 km", .56f, .60f),
+            e("624 km", .68f, .60f),
+        )
+
+        val result = resolver.resolve(primary, secondary, primaryElements, secondaryElements)
+
+        val success = result as AnalysisResult.Success
+        assertEquals("4251.36".bd(), success.values.fare)
+        assertEquals("6.76".bd(), success.rate.bahtPerKm)
+    }
+
+    @Test
+    fun `uses a reviewed primary fare when secondary OCR drops its leading digit`() {
+        val primaryValues = values("4251.36", "5.1", "624")
+        val primary = AnalysisResult.Review(primaryValues, "low_ocr_confidence")
+        val secondary = success("251.36", "5.1", "624", .65f)
+        val primaryElements = listOf(
+            e("B4,251.36", .37f, .65f),
+            e("5.1 km", .56f, .49f),
+            e("624 km", .68f, .65f),
+        )
+        val secondaryElements = listOf(
+            e("B251.36", .37f, .65f),
+            e("5.1 km", .56f, .65f),
+            e("624 km", .68f, .65f),
+        )
+
+        val result = resolver.resolve(primary, secondary, primaryElements, secondaryElements)
+
+        val success = result as AnalysisResult.Success
+        assertEquals("4251.36".bd(), success.values.fare)
+        assertEquals("6.76".bd(), success.rate.bahtPerKm)
+    }
+
+    @Test
+    fun `accepts matching values confirmed by two low confidence OCR results`() {
+        val values = values("4251.36", "5.1", "624")
+        val primary = AnalysisResult.Review(values, "low_ocr_confidence")
+        val secondary = AnalysisResult.Review(values, "low_ocr_confidence")
+
+        val result = resolver.resolve(primary, secondary, emptyList(), emptyList())
+
+        val success = result as AnalysisResult.Success
+        assertEquals(values, success.values)
+        assertEquals("6.76".bd(), success.rate.bahtPerKm)
+    }
+
     private fun success(fare: String, pickup: String, trip: String, confidence: Float): AnalysisResult.Success {
         val values = values(fare, pickup, trip)
         return AnalysisResult.Success(values, RateCalculator.calculate(values).getOrThrow(), confidence)

@@ -26,6 +26,37 @@ class OcrConsensusResolver {
             return chooseByMapEvidence(primary, suggestion, SECONDARY_REVIEW_CONFIDENCE, primaryElements)
         }
 
+        if (primary is AnalysisResult.Review && secondary is AnalysisResult.Success) {
+            val suggestion = primary.suggestion ?: return secondary
+            mergeValues(secondary.values, suggestion, secondaryElements, primaryElements)?.let { merged ->
+                if (merged.numericallyEquals(secondary.values)) return secondary
+                val rate = RateCalculator.calculate(merged).getOrElse {
+                    return AnalysisResult.Review(secondary.values, ENGINES_DISAGREE)
+                }
+                return AnalysisResult.Success(merged, rate, SECONDARY_REVIEW_CONFIDENCE)
+            }
+            if (!secondary.values.sameNonTripValues(suggestion)) {
+                return AnalysisResult.Review(secondary.values, ENGINES_DISAGREE)
+            }
+            return chooseByMapEvidence(
+                secondary,
+                suggestion,
+                SECONDARY_REVIEW_CONFIDENCE,
+                secondaryElements,
+            )
+        }
+
+        if (primary is AnalysisResult.Review && secondary is AnalysisResult.Review) {
+            val primaryValues = primary.suggestion
+            val secondaryValues = secondary.suggestion
+            if (primaryValues != null && secondaryValues != null) {
+                mergeValues(primaryValues, secondaryValues, primaryElements, secondaryElements)?.let { merged ->
+                    val rate = RateCalculator.calculate(merged).getOrElse { return primary }
+                    return AnalysisResult.Success(merged, rate, DUAL_REVIEW_CONFIDENCE)
+                }
+            }
+        }
+
         if (primary !is AnalysisResult.Success || secondary !is AnalysisResult.Success) {
             return when {
                 primary is AnalysisResult.Success -> primary
@@ -33,6 +64,14 @@ class OcrConsensusResolver {
                 primary is AnalysisResult.Review -> primary
                 secondary is AnalysisResult.Review -> secondary
                 else -> primary
+            }
+        }
+
+        if (primary.values.fare.numericallyEquals(secondary.values.fare)) {
+            val primaryRows = distanceRowCount(primary.values, primaryElements)
+            val secondaryRows = distanceRowCount(secondary.values, secondaryElements)
+            if (maxOf(primaryRows, secondaryRows) >= MIN_BUNDLED_DISTANCE_ROWS && primaryRows != secondaryRows) {
+                return if (primaryRows > secondaryRows) primary else secondary
             }
         }
 
@@ -49,6 +88,31 @@ class OcrConsensusResolver {
         }
 
         return chooseByMapEvidence(primary, secondary.values, secondary.confidence, primaryElements)
+    }
+
+    private fun distanceRowCount(values: OfferValues, elements: List<OcrElement>): Int {
+        val fareY = elements.asSequence()
+            .filter { element ->
+                val markedFare = NumericNormalizer.findCurrencyTokens(element.text)
+                    .any { !it.promotional && it.value.numericallyEquals(values.fare) }
+                val markerlessFare = NumericNormalizer.findStandaloneDecimalTokens(element.text)
+                    .any { it.value.numericallyEquals(values.fare) }
+                markedFare || markerlessFare
+            }
+            .map { it.bounds.centerY }
+            .minOrNull()
+
+        if (fareY != null) {
+            return elements.count {
+                it.bounds.centerY > fareY + ORDER_EPSILON &&
+                    NumericNormalizer.parseDistance(it.text) != null
+            }
+        }
+
+        return when {
+            values.explicitTotalKm != null -> 1
+            else -> listOfNotNull(values.pickupKm, values.tripKm).size
+        }
     }
 
     private fun chooseByMapEvidence(
@@ -93,14 +157,58 @@ class OcrConsensusResolver {
         primaryElements: List<OcrElement>,
         secondaryElements: List<OcrElement>,
     ): OfferValues? {
-        if (!primary.fare.numericallyEquals(secondary.fare)) return null
+        val fare = resolveFare(primary.fare, secondary.fare, primaryElements, secondaryElements)
+            ?: return null
+        if (primary.explicitTotalKm != null || secondary.explicitTotalKm != null) {
+            if (primary.pickupKm != null || primary.tripKm != null) return null
+            if (secondary.pickupKm != null || secondary.tripKm != null) return null
+            val total = resolveDistance(
+                primary.explicitTotalKm,
+                secondary.explicitTotalKm,
+                primaryElements,
+                secondaryElements,
+            ) ?: return null
+            return OfferValues(fare, null, null, total)
+        }
         val pickup = resolveDistance(primary.pickupKm, secondary.pickupKm, primaryElements, secondaryElements)
             ?: return null
         val trip = resolveDistance(primary.tripKm, secondary.tripKm, primaryElements, secondaryElements)
             ?: return null
         if (!primary.explicitTotalKm.numericallyEquals(secondary.explicitTotalKm)) return null
-        return OfferValues(primary.fare, pickup, trip, primary.explicitTotalKm)
+        return OfferValues(fare, pickup, trip, primary.explicitTotalKm)
     }
+
+    private fun resolveFare(
+        primary: BigDecimal,
+        secondary: BigDecimal,
+        primaryElements: List<OcrElement>,
+        secondaryElements: List<OcrElement>,
+    ): BigDecimal? {
+        if (primary.numericallyEquals(secondary)) return primary
+
+        val primaryDigits = primary.toPlainString().replace(".", "")
+        val secondaryDigits = secondary.toPlainString().replace(".", "")
+        return when {
+            primaryDigits.length > secondaryDigits.length &&
+                primaryDigits.endsWith(secondaryDigits) &&
+                fareIsVisible(primary, primaryElements) -> primary
+            secondaryDigits.length > primaryDigits.length &&
+                secondaryDigits.endsWith(primaryDigits) &&
+                fareIsVisible(secondary, secondaryElements) -> secondary
+            else -> null
+        }
+    }
+
+    private fun fareIsVisible(candidate: BigDecimal, elements: List<OcrElement>): Boolean =
+        elements.any { element ->
+            element.confidence >= MIN_FARE_EVIDENCE_CONFIDENCE &&
+                (
+                    NumericNormalizer.findCurrencyTokens(element.text)
+                        .any { !it.promotional && it.value.numericallyEquals(candidate) } ||
+                        NumericNormalizer.findStandaloneDecimalTokens(element.text)
+                            .any { it.value.numericallyEquals(candidate) }
+                    )
+        }
 
     private fun resolveDistance(
         primary: BigDecimal?,
@@ -142,6 +250,10 @@ class OcrConsensusResolver {
         const val MAP_REGION_BOTTOM = .55f
         const val ENGINES_DISAGREE = "ocr_engines_disagree"
         const val SECONDARY_REVIEW_CONFIDENCE = .50f
+        const val DUAL_REVIEW_CONFIDENCE = .50f
         const val MIN_DECIMAL_EVIDENCE_CONFIDENCE = .55f
+        const val MIN_FARE_EVIDENCE_CONFIDENCE = .55f
+        const val MIN_BUNDLED_DISTANCE_ROWS = 3
+        const val ORDER_EPSILON = .001f
     }
 }

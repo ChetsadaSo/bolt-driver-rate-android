@@ -37,22 +37,23 @@ object NumericNormalizer {
     )
 
     fun findCurrencyTokens(text: String): List<CurrencyToken> {
-        val certain = currencySymbolPattern.findAll(text).mapNotNull { match ->
+        val normalizedText = text.normalizeCurrencySpacing()
+        val certain = currencySymbolPattern.findAll(normalizedText).mapNotNull { match ->
             match.groupValues[2].toDecimal()?.let { value ->
                 CurrencyToken(value, match.groupValues[1].isNotBlank(), true, match.range.first)
             }
         }
-        val uncertain = uncertainCurrencyPattern.findAll(text).mapNotNull { match ->
+        val uncertain = uncertainCurrencyPattern.findAll(normalizedText).mapNotNull { match ->
             match.groupValues[3].toDecimal()?.let { value ->
                 CurrencyToken(value, match.groupValues[1].isNotBlank(), false, match.range.first)
             }
         }
-        val joinedOcr = joinedOcrCurrencyPattern.findAll(text).mapNotNull { match ->
+        val joinedOcr = joinedOcrCurrencyPattern.findAll(normalizedText).mapNotNull { match ->
             match.groupValues[3].toDecimal()?.let { value ->
                 CurrencyToken(value, match.groupValues[1].isNotBlank(), true, match.range.first)
             }
         }
-        val compactOcr = compactOcrCurrencyPattern.findAll(text).mapNotNull { match ->
+        val compactOcr = compactOcrCurrencyPattern.findAll(normalizedText).mapNotNull { match ->
             match.groupValues[3].toCentsDecimal()?.let { value ->
                 CurrencyToken(value, match.groupValues[1].isNotBlank(), true, match.range.first)
             }
@@ -63,7 +64,7 @@ object NumericNormalizer {
     fun parseCurrency(text: String): BigDecimal? = findCurrencyTokens(text).firstOrNull()?.value
 
     fun findStandaloneDecimalTokens(text: String): List<CurrencyToken> =
-        standaloneDecimalPattern.findAll(text).mapNotNull { match ->
+        standaloneDecimalPattern.findAll(text.normalizeNumericSpacing()).mapNotNull { match ->
             match.groupValues[1].toDecimal()?.let { value ->
                 CurrencyToken(
                     value = value,
@@ -75,7 +76,16 @@ object NumericNormalizer {
         }.toList()
 
     fun parseDistance(text: String): BigDecimal? =
-        distancePattern.find(text)?.groupValues?.get(1)?.toDecimal()
+        distancePattern.find(text.normalizeNumericSpacing())?.groupValues?.get(1)?.toDecimal()
+
+    private fun String.normalizeNumericSpacing(): String =
+        replace(Regex("(?<=\\d)\\s*([,.:])\\s*(?=\\d)"), "$1")
+
+    private fun String.normalizeCurrencySpacing(): String =
+        normalizeNumericSpacing().replace(
+            Regex("([B฿])\\s*([1-9][0-9]{0,2})\\s+([0-9]{3}(?:\\.[0-9]{1,2}))", RegexOption.IGNORE_CASE),
+            "$1$2,$3",
+        )
 
     private fun String.toDecimal(): BigDecimal? =
         replace(",", "")

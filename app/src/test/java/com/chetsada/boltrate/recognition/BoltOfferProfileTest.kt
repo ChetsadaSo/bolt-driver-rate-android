@@ -127,6 +127,66 @@ class BoltOfferProfileTest {
     }
 
     @Test
+    fun `recognizes a tall letterboxed priority card positioned high on screen`() {
+        val result = profile.recognize(
+            listOf(
+                e("รวม +฿384.17", .14f, .30f, .52f, .35f),
+                e("฿4,251.36 (ยอดสุทธิ)", .08f, .37f, .66f, .42f),
+                e("7 นาที • 5.1 km", .11f, .56f, .51f, .60f),
+                e("500 นาที • 624 km", .11f, .68f, .57f, .72f),
+            ),
+        ).recognized()
+
+        assertEquals("4251.36".bd(), result.values.fare)
+        assertEquals("5.1".bd(), result.values.pickupKm)
+        assertEquals("624".bd(), result.values.tripKm)
+    }
+
+    @Test
+    fun `recognizes offer content regardless of absolute screen position`() {
+        val result = profile.recognize(
+            listOf(
+                e("฿600.00 (ยอดสุทธิ)", .08f, .05f, .55f, .10f),
+                e("8 นาที • 4 km", .11f, .24f, .45f, .28f),
+                e("90 นาที • 96 km", .11f, .42f, .49f, .46f),
+            ),
+        ).recognized()
+
+        assertEquals("600.00".bd(), result.values.fare)
+        assertEquals("4".bd(), result.values.pickupKm)
+        assertEquals("96".bd(), result.values.tripKm)
+    }
+
+    @Test
+    fun `uses one distance after the fare as the explicit total`() {
+        val result = profile.recognize(
+            listOf(
+                e("120 km", .20f, .10f, .40f, .14f),
+                e("฿900.00 ยอดสุทธิ", .08f, .40f, .55f, .46f),
+                e("รวมระยะทาง 150 km", .11f, .60f, .52f, .64f),
+            ),
+        ).recognized()
+
+        assertEquals("150".bd(), result.values.explicitTotalKm)
+        assertEquals(null, result.values.pickupKm)
+        assertEquals(null, result.values.tripKm)
+    }
+
+    @Test
+    fun `sums every distance after the fare for a bundled job`() {
+        val result = profile.recognize(
+            listOf(
+                e("฿1,200.00 ยอดสุทธิ", .08f, .30f, .60f, .36f),
+                e("ไปรับ 5 km", .11f, .45f, .42f, .49f),
+                e("ส่งจุดแรก 40.5 km", .11f, .58f, .55f, .62f),
+                e("ส่งจุดสอง 12 km", .11f, .72f, .52f, .76f),
+            ),
+        ).recognized()
+
+        assertEquals("57.5".bd(), result.values.explicitTotalKm)
+    }
+
+    @Test
     fun `chooses dominant net fare instead of promotional bonus`() {
         val result = profile.recognize(
             listOf(

@@ -13,6 +13,8 @@ class NumericNormalizerTest {
             "+฿322.64" to "322.64",
             "B 872.45" to "872.45",
             "8 953.63" to "953.63",
+            "B4, 251. 36 (wanaus)" to "4251.36",
+            "B4 251.36 (gamavs)" to "4251.36",
         )
 
         cases.forEach { (input, expected) ->

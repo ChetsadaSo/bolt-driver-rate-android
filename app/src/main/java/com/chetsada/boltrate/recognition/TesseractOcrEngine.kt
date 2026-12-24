@@ -20,12 +20,9 @@ class TesseractOcrEngine(context: Context) : AutoCloseable {
     suspend fun recognize(bitmap: Bitmap): List<OcrElement> = withContext(Dispatchers.Default) {
         synchronized(lock) {
             val tess = requireApi()
-            val cropTop = (bitmap.height * CARD_CROP_TOP).toInt().coerceIn(0, bitmap.height - 1)
-            val cropBottom = (bitmap.height * CARD_CROP_BOTTOM).toInt().coerceIn(cropTop + 1, bitmap.height)
-            val crop = Bitmap.createBitmap(bitmap, 0, cropTop, bitmap.width, cropBottom - cropTop)
             try {
                 tess.setPageSegMode(TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT)
-                tess.setImage(crop)
+                tess.setImage(bitmap)
                 if (tess.utF8Text.isNullOrBlank()) return@synchronized emptyList()
 
                 val iterator = tess.resultIterator ?: return@synchronized emptyList()
@@ -43,9 +40,9 @@ class TesseractOcrEngine(context: Context) : AutoCloseable {
                                     text = text,
                                     bounds = NormalizedRect(
                                         left = (box.left / width).coerceIn(0f, 1f),
-                                        top = ((box.top + cropTop) / height).coerceIn(0f, 1f),
+                                        top = (box.top / height).coerceIn(0f, 1f),
                                         right = (box.right / width).coerceIn(0f, 1f),
-                                        bottom = ((box.bottom + cropTop) / height).coerceIn(0f, 1f),
+                                        bottom = (box.bottom / height).coerceIn(0f, 1f),
                                     ),
                                     confidence = (iterator.confidence(level) / 100f).coerceIn(0f, 1f),
                                 ),
@@ -55,7 +52,6 @@ class TesseractOcrEngine(context: Context) : AutoCloseable {
                 }
             } finally {
                 tess.clear()
-                crop.recycle()
             }
         }
     }
@@ -92,8 +88,6 @@ class TesseractOcrEngine(context: Context) : AutoCloseable {
     }
 
     private companion object {
-        const val CARD_CROP_TOP = .48f
-        const val CARD_CROP_BOTTOM = .96f
         const val MODEL_DIRECTORY = "tesseract-fast-v1"
         const val LANGUAGES = "eng"
         val MODEL_FILES = listOf("eng.traineddata")
