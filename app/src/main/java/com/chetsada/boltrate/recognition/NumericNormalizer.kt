@@ -32,6 +32,10 @@ object NumericNormalizer {
         pattern = "(?<![0-9.,])([+-]?$DISTANCE_NUMBER)\\s*(?:k\\s*m|กม\\.?)(?![A-Za-z0-9])",
         option = RegexOption.IGNORE_CASE,
     )
+    private val deliveryDistancePattern = Regex(
+        pattern = "(?<![0-9.,])([~≈+-]?$DISTANCE_NUMBER)\\s*(?:k\\s*m|กม\\.?|n\\s*[,u]\\.?)(?![A-Za-z0-9])",
+        option = RegexOption.IGNORE_CASE,
+    )
     private val standaloneDecimalPattern = Regex(
         pattern = "(?<![0-9.,])($DECIMAL_NUMBER)(?![0-9.,])",
     )
@@ -77,6 +81,15 @@ object NumericNormalizer {
 
     fun parseDistance(text: String): BigDecimal? =
         distancePattern.find(text.normalizeNumericSpacing())?.groupValues?.get(1)?.toDecimal()
+
+    fun parseDeliveryDistance(text: String): BigDecimal? =
+        deliveryDistancePattern.find(text.normalizeNumericSpacing())
+            ?.groupValues
+            ?.get(1)
+            ?.replace("~", "")
+            ?.replace("≈", "")
+            ?.toDecimal()
+            ?.abs()
 
     private fun String.normalizeNumericSpacing(): String =
         replace(Regex("(?<=\\d)\\s*([,.:])\\s*(?=\\d)"), "$1")

@@ -25,6 +25,7 @@ import com.chetsada.boltrate.domain.OfferValues
 import com.chetsada.boltrate.overlay.RateOverlayController
 import com.chetsada.boltrate.recognition.AnalysisResult
 import com.chetsada.boltrate.recognition.BoltOfferProfile
+import com.chetsada.boltrate.recognition.DeliveryOfferProfile
 import com.chetsada.boltrate.recognition.MlKitOcrEngine
 import com.chetsada.boltrate.recognition.OcrConsensusResolver
 import com.chetsada.boltrate.recognition.OfferRecognizer
@@ -47,7 +48,7 @@ class CaptureForegroundService : Service() {
     private val coordinator = CaptureSessionCoordinator()
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val ocrEngine = MlKitOcrEngine()
-    private val offerRecognizer = OfferRecognizer(listOf(BoltOfferProfile()))
+    private val offerRecognizer = OfferRecognizer(listOf(BoltOfferProfile(), DeliveryOfferProfile()))
     private val consensusResolver = OcrConsensusResolver()
     private var secondaryOcrEngine: TesseractOcrEngine? = null
     private var mediaProjection: MediaProjection? = null
