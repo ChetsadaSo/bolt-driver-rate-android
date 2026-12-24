@@ -26,7 +26,9 @@ import com.chetsada.boltrate.overlay.RateOverlayController
 import com.chetsada.boltrate.recognition.AnalysisResult
 import com.chetsada.boltrate.recognition.BoltOfferProfile
 import com.chetsada.boltrate.recognition.MlKitOcrEngine
+import com.chetsada.boltrate.recognition.OcrConsensusResolver
 import com.chetsada.boltrate.recognition.OfferRecognizer
+import com.chetsada.boltrate.recognition.TesseractOcrEngine
 import com.chetsada.boltrate.settings.AppSettings
 import com.chetsada.boltrate.setup.CaptureSessionGateway
 import com.chetsada.boltrate.setup.CaptureState
@@ -34,6 +36,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -45,6 +48,8 @@ class CaptureForegroundService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val ocrEngine = MlKitOcrEngine()
     private val offerRecognizer = OfferRecognizer(listOf(BoltOfferProfile()))
+    private val consensusResolver = OcrConsensusResolver()
+    private var secondaryOcrEngine: TesseractOcrEngine? = null
     private var mediaProjection: MediaProjection? = null
     private var projectionCallback: MediaProjection.Callback? = null
     private var frameSource: ProjectionFrameSource? = null
@@ -78,6 +83,8 @@ class CaptureForegroundService : Service() {
         mediaProjection?.stop()
         mediaProjection = null
         ocrEngine.close()
+        secondaryOcrEngine?.close()
+        secondaryOcrEngine = null
         serviceScope.cancel()
         if (CaptureServiceStatus.state != CaptureState.REVOKED) {
             CaptureServiceStatus.state = CaptureState.STOPPED
@@ -127,6 +134,17 @@ class CaptureForegroundService : Service() {
                 onAnalyzeRequested = ::analyzeCurrentScreen,
                 onCorrectionRequested = ::openCorrection,
             ).also { it.showIdle() }
+            secondaryOcrEngine = TesseractOcrEngine(this).also { engine ->
+                serviceScope.launch {
+                    try {
+                        engine.prepare()
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        // The primary OCR remains available if the secondary engine cannot start.
+                    }
+                }
+            }
             CaptureServiceStatus.state = CaptureState.RUNNING
         }.onFailure {
             CaptureServiceStatus.state = CaptureState.REVOKED
@@ -153,8 +171,29 @@ class CaptureForegroundService : Service() {
                         coordinator.onFrameResult(true)
                         controller.showAnalysing()
                         try {
-                            val elements = ocrEngine.recognize(bitmap)
-                            when (val result = offerRecognizer.analyze(elements)) {
+                            val primaryTask = async { ocrEngine.recognize(bitmap) }
+                            val secondaryTask = async {
+                                try {
+                                    secondaryOcrEngine?.recognize(bitmap)
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) {
+                                    null
+                                }
+                            }
+                            val primaryElements = primaryTask.await()
+                            val primaryResult = offerRecognizer.analyze(primaryElements)
+                            val secondaryElements = secondaryTask.await()
+                            val secondaryResult = secondaryElements?.let(offerRecognizer::analyze)
+                            val result = secondaryResult?.let {
+                                consensusResolver.resolve(
+                                    primaryResult,
+                                    it,
+                                    primaryElements,
+                                    secondaryElements.orEmpty(),
+                                )
+                            } ?: primaryResult
+                            when (result) {
                                 is AnalysisResult.Success -> controller.showResult(result.rate, result.values)
                                 is AnalysisResult.Review -> {
                                     val suggestion = result.suggestion

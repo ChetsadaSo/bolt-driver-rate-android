@@ -24,6 +24,21 @@ class BoltOfferProfileTest {
     }
 
     @Test
+    fun `preserves a four digit distance because long Bolt trips are valid`() {
+        val result = profile.recognize(
+            listOf(
+                e("B80513 (pangnß)", .072f, .611f, .528f, .647f, confidence = .625f),
+                e("2 unñ • 2.1 km", .152f, .717f, .445f, .742f, confidence = .552f),
+                e("130 unñ • 1091 km", .139f, .778f, .547f, .804f, confidence = .606f),
+            ),
+        ).recognized()
+
+        assertEquals("805.13".bd(), result.values.fare)
+        assertEquals("2.1".bd(), result.values.pickupKm)
+        assertEquals("1091".bd(), result.values.tripKm)
+    }
+
+    @Test
     fun `recognizes XL offer when Android OCR joins the baht marker to a decimal fare`() {
         val result = profile.recognize(
             listOf(

@@ -14,6 +14,7 @@
 - APK รองรับโทรศัพท์ ARM 64 บิตและ ARM 32 บิต (`arm64-v8a`, `armeabi-v7a`)
 - OCR ถูกรวมอยู่ใน APK ไม่ต้องมี Google Play Services; อินเทอร์เน็ตใช้เฉพาะตรวจและดาวน์โหลดอัปเดตจาก GitHub Release
 - เส้นทางอ่านแบบเร็วใช้โครงสร้างตัวเลขบนการ์ดงาน: ยอดเงินทศนิยม 2 ตำแหน่งและระยะ `km` สองแถว จึงไม่ต้องรอให้ OCR อ่านคำไทยได้ครบ
+- ใช้ OCR สองตัวพร้อมกัน: ML Kit อ่านเต็มหน้าจอ และ Tesseract อ่านเฉพาะการ์ดงานเพื่อยืนยันจุดทศนิยม เมื่อผลขัดกันแอปจะรวมเฉพาะค่าที่มีหลักฐานจากภาพแทนการหารหรือเติมจุดด้วยกฎตายตัว
 
 ## ติดตั้ง
 
@@ -74,3 +75,5 @@ adb install -r dist/bolt-rate-debug.apk
 ```
 
 APK ที่ Gradle สร้างอยู่ที่ `app/build/outputs/apk/debug/app-debug.apk`
+
+ไลบรารี Tesseract4Android และโมเดล `tessdata_fast` ใช้สัญญาอนุญาต Apache License 2.0 ดูรายละเอียดใน `THIRD_PARTY_NOTICES.md`
