@@ -6,7 +6,20 @@ import java.math.BigDecimal
 class BoltOfferProfile : OfferProfile {
     override fun recognize(elements: List<OcrElement>): OfferRecognition {
         val allCurrency = elements.flatMap { element ->
-            NumericNormalizer.findCurrencyTokens(element.text).map { FareCandidate(element, it) }
+            val marked = NumericNormalizer.findCurrencyTokens(element.text)
+            if (marked.isNotEmpty()) {
+                marked.map { FareCandidate(element, it, structuralFallback = false) }
+            } else if (
+                element.bounds.top >= MIN_STRUCTURAL_FARE_TOP &&
+                element.bounds.left <= MAX_STRUCTURAL_FARE_LEFT &&
+                element.bounds.height >= MIN_STRUCTURAL_FARE_HEIGHT &&
+                NumericNormalizer.parseDistance(element.text) == null
+            ) {
+                NumericNormalizer.findStandaloneDecimalTokens(element.text)
+                    .map { FareCandidate(element, it, structuralFallback = true) }
+            } else {
+                emptyList()
+            }
         }.filter { it.element.bounds.top >= MIN_CARD_TOP && it.token.value > BigDecimal.ZERO }
 
         val fareCandidates = allCurrency.filterNot { it.token.promotional }
@@ -57,7 +70,7 @@ class BoltOfferProfile : OfferProfile {
         if (selected.distances.size > 2) {
             return OfferRecognition.NeedsReview(suggestion, "ambiguous_distance_rows")
         }
-        if (!selected.fare.token.markerCertain) {
+        if (!selected.fare.token.markerCertain && !selected.fare.structuralFallback) {
             return OfferRecognition.NeedsReview(suggestion, "uncertain_currency_marker")
         }
 
@@ -76,6 +89,7 @@ class BoltOfferProfile : OfferProfile {
     private data class FareCandidate(
         val element: OcrElement,
         val token: CurrencyToken,
+        val structuralFallback: Boolean,
     ) {
         val score: Float = element.confidence + element.bounds.height * 4f
     }
@@ -100,6 +114,9 @@ class BoltOfferProfile : OfferProfile {
 
     private companion object {
         const val MIN_CARD_TOP = .42f
+        const val MIN_STRUCTURAL_FARE_TOP = .50f
+        const val MAX_STRUCTURAL_FARE_LEFT = .30f
+        const val MIN_STRUCTURAL_FARE_HEIGHT = .025f
         const val CARD_BOTTOM = .94f
         const val ROW_GAP = .02f
         const val MAX_GROUP_HEIGHT = .28f

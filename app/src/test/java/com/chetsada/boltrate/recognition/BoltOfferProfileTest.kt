@@ -39,6 +39,47 @@ class BoltOfferProfileTest {
     }
 
     @Test
+    fun `recognizes offer from full screen structure when OCR drops the baht marker and Thai label`() {
+        val result = profile.recognize(
+            listOf(
+                e("38.3 km 72 unñ", .22f, .45f, .58f, .48f),
+                e("490.21 (uanqnâ)", .067f, .569f, .484f, .604f, confidence = .578f),
+                e("28 unñ 10.7 km", .136f, .690f, .465f, .713f, confidence = .715f),
+                e("o 72 unñ 38.3 km", .093f, .769f, .475f, .792f, confidence = .694f),
+            ),
+        ).recognized()
+
+        assertEquals("490.21".bd(), result.values.fare)
+        assertEquals("10.7".bd(), result.values.pickupKm)
+        assertEquals("38.3".bd(), result.values.tripKm)
+    }
+
+    @Test
+    fun `does not use a markerless decimal when it is not followed by exactly two card distances`() {
+        val result = profile.recognize(
+            listOf(
+                e("490.21", .067f, .569f, .484f, .604f),
+                e("28 unñ 10.7 km", .136f, .690f, .465f, .713f),
+            ),
+        )
+
+        assertTrue(result !is OfferRecognition.Recognized)
+    }
+
+    @Test
+    fun `does not treat a markerless bonus on the right as the net fare`() {
+        val result = profile.recognize(
+            listOf(
+                e("322.64", .55f, .51f, .86f, .54f),
+                e("2 unñ 1.3 km", .11f, .72f, .44f, .76f),
+                e("92 unñ 73 km", .11f, .81f, .49f, .85f),
+            ),
+        )
+
+        assertTrue(result !is OfferRecognition.Recognized)
+    }
+
+    @Test
     fun `recognizes Basic offer and ignores map duplicate`() {
         val result = profile.recognize(
             listOf(

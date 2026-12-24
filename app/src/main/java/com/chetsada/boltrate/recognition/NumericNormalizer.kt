@@ -32,6 +32,9 @@ object NumericNormalizer {
         pattern = "(?<![0-9.,])([+-]?$DISTANCE_NUMBER)\\s*(?:k\\s*m|กม\\.?)(?![A-Za-z0-9])",
         option = RegexOption.IGNORE_CASE,
     )
+    private val standaloneDecimalPattern = Regex(
+        pattern = "(?<![0-9.,])($DECIMAL_NUMBER)(?![0-9.,])",
+    )
 
     fun findCurrencyTokens(text: String): List<CurrencyToken> {
         val certain = currencySymbolPattern.findAll(text).mapNotNull { match ->
@@ -58,6 +61,18 @@ object NumericNormalizer {
     }
 
     fun parseCurrency(text: String): BigDecimal? = findCurrencyTokens(text).firstOrNull()?.value
+
+    fun findStandaloneDecimalTokens(text: String): List<CurrencyToken> =
+        standaloneDecimalPattern.findAll(text).mapNotNull { match ->
+            match.groupValues[1].toDecimal()?.let { value ->
+                CurrencyToken(
+                    value = value,
+                    promotional = false,
+                    markerCertain = false,
+                    startIndex = match.range.first,
+                )
+            }
+        }.toList()
 
     fun parseDistance(text: String): BigDecimal? =
         distancePattern.find(text)?.groupValues?.get(1)?.toDecimal()
