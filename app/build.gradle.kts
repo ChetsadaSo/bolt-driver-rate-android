@@ -12,8 +12,8 @@ android {
         applicationId = "com.chetsada.boltrate"
         minSdk = 28
         targetSdk = 36
-        versionCode = 8
-        versionName = "0.2.6"
+        versionCode = 9
+        versionName = "0.2.7"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")

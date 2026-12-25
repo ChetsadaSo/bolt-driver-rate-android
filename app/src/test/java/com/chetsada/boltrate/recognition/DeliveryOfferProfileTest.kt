@@ -25,6 +25,22 @@ class DeliveryOfferProfileTest {
     }
 
     @Test
+    fun `recognizes low resolution gallery OCR from the driver device`() {
+        val result = profile.recognize(
+            listOf(
+                e("~39.4 nA. NnA", .135f, .150f, .447f),
+                e("307.6 nA.", .211f, .221f, .748f),
+                e("B1,700.00", .452f, .474f, .845f),
+            ),
+        )
+
+        assertTrue("Expected Recognized but was $result", result is OfferRecognition.Recognized)
+        val values = (result as OfferRecognition.Recognized).values
+        assertEquals(BigDecimal("1700.00"), values.fare)
+        assertEquals(BigDecimal("347.0"), values.explicitTotalKm)
+    }
+
+    @Test
     fun `uses one delivery distance when the screen has no pickup distance`() {
         val result = profile.recognize(
             listOf(

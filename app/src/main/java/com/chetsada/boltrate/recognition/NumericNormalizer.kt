@@ -33,7 +33,7 @@ object NumericNormalizer {
         option = RegexOption.IGNORE_CASE,
     )
     private val deliveryDistancePattern = Regex(
-        pattern = "(?<![0-9.,])([~≈+-]?$DISTANCE_NUMBER)\\s*(?:k\\s*m|กม\\.?|n\\s*[,u]\\.?)(?![A-Za-z0-9])",
+        pattern = "(?<![0-9.,])([~≈+-]?$DISTANCE_NUMBER)\\s*(?:k\\s*m|กม\\.?|n\\s*[,ua]\\.?)(?![A-Za-z0-9])",
         option = RegexOption.IGNORE_CASE,
     )
     private val standaloneDecimalPattern = Regex(

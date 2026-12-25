@@ -80,6 +80,8 @@ class NumericNormalizerTest {
     fun `parses Thai kilometre units as rendered by Latin OCR`() {
         assertEquals(BigDecimal("39.4"), NumericNormalizer.parseDeliveryDistance("-39.4 n, NnAa"))
         assertEquals(BigDecimal("307.6"), NumericNormalizer.parseDeliveryDistance("307.6 nu."))
+        assertEquals(BigDecimal("39.4"), NumericNormalizer.parseDeliveryDistance("~39.4 nA. NnA"))
+        assertEquals(BigDecimal("307.6"), NumericNormalizer.parseDeliveryDistance("307.6 nA."))
         assertEquals(BigDecimal("307.6"), NumericNormalizer.parseDeliveryDistance("307.6 กม."))
     }
 }
