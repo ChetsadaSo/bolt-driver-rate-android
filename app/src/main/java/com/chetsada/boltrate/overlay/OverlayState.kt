@@ -14,6 +14,7 @@ sealed interface OverlayMode {
     ) : OverlayMode
     data class Error(val message: String) : OverlayMode
     data class Review(val values: OfferValues) : OverlayMode
+    data class Correction(val values: OfferValues) : OverlayMode
 }
 
 class OverlayStateMachine {
@@ -43,6 +44,10 @@ class OverlayStateMachine {
 
     fun showReview(values: OfferValues) {
         mode = OverlayMode.Review(values)
+    }
+
+    fun showCorrection(values: OfferValues) {
+        mode = OverlayMode.Correction(values)
     }
 
     fun tick(nowMillis: Long) {

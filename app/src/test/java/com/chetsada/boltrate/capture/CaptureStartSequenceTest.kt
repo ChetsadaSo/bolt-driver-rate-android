@@ -5,14 +5,17 @@ import org.junit.Test
 
 class CaptureStartSequenceTest {
     @Test
-    fun `hides the overlay then requests a frame in the same turn`() {
+    fun `arms the frame request before hiding the overlay`() {
         val events = mutableListOf<String>()
 
         CaptureStartSequence.start(
             hideOverlay = { events += "hidden" },
-            requestFrame = { events += "frame-requested" },
+            requestFrame = { onArmed ->
+                events += "frame-armed"
+                onArmed()
+            },
         )
 
-        assertEquals(listOf("hidden", "frame-requested"), events)
+        assertEquals(listOf("frame-armed", "hidden"), events)
     }
 }

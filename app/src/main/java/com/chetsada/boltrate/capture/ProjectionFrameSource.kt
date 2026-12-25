@@ -12,6 +12,7 @@ import android.media.projection.MediaProjection
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.Looper
 import android.os.SystemClock
 import android.view.WindowManager
 
@@ -23,21 +24,37 @@ class ProjectionFrameSource(
     private val windowManager = appContext.getSystemService(WindowManager::class.java)
     private val imageThread = HandlerThread("driver-rate-capture").apply { start() }
     private val imageHandler = Handler(imageThread.looper)
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val pendingRequest = PendingFrameRequest<Bitmap>(FRAME_TIMEOUT_MILLIS)
+    private val latestFrames = LatestFrameStore<Bitmap> { frame ->
+        if (!frame.isRecycled) frame.recycle()
+    }
     private val frameTimeout = Runnable {
         pendingRequest.expire(SystemClock.uptimeMillis())?.invoke(null)
     }
+    private val cachedFrameFallback = Runnable {
+        val cached = latestFrames.snapshot { frame ->
+            frame.copy(frame.config ?: Bitmap.Config.ARGB_8888, false)
+        } ?: return@Runnable
+        if (pendingRequest.deliverIfUsable(cached) { true }) {
+            imageHandler.removeCallbacks(frameTimeout)
+        } else {
+            cached.recycle()
+        }
+    }
     private var imageReader: ImageReader
     private val virtualDisplay: VirtualDisplay
+    private val surfaceSize: CaptureSurfaceSize
 
     init {
         val bounds = displayBounds()
-        imageReader = createReader(bounds.width(), bounds.height())
+        surfaceSize = CaptureSurfaceSize(bounds.width(), bounds.height())
+        imageReader = createReader(surfaceSize.width, surfaceSize.height)
         virtualDisplay = requireNotNull(
             mediaProjection.createVirtualDisplay(
                 VIRTUAL_DISPLAY_NAME,
-                bounds.width(),
-                bounds.height(),
+                surfaceSize.width,
+                surfaceSize.height,
                 appContext.resources.configuration.densityDpi,
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
                 imageReader.surface,
@@ -47,11 +64,13 @@ class ProjectionFrameSource(
         ) { "Unable to create screen capture display" }
     }
 
-    fun captureNextFrame(callback: (Bitmap?) -> Unit) {
+    fun captureNextFrame(onArmed: () -> Unit, callback: (Bitmap?) -> Unit) {
         imageHandler.post {
             if (!pendingRequest.start(SystemClock.uptimeMillis(), callback)) {
                 callback(null)
             } else {
+                mainHandler.post(onArmed)
+                imageHandler.postDelayed(cachedFrameFallback, CACHED_FRAME_DELAY_MILLIS)
                 imageHandler.postDelayed(frameTimeout, FRAME_TIMEOUT_MILLIS)
             }
         }
@@ -59,13 +78,18 @@ class ProjectionFrameSource(
 
     fun resizeToCurrentDisplay() {
         val bounds = displayBounds()
+        resize(bounds.width(), bounds.height())
+    }
+
+    fun resize(width: Int, height: Int) {
         imageHandler.post {
-            if (bounds.width() == imageReader.width && bounds.height() == imageReader.height) return@post
+            if (!surfaceSize.update(width, height)) return@post
+            latestFrames.clear()
             val oldReader = imageReader
-            val newReader = createReader(bounds.width(), bounds.height())
+            val newReader = createReader(surfaceSize.width, surfaceSize.height)
             virtualDisplay.resize(
-                bounds.width(),
-                bounds.height(),
+                surfaceSize.width,
+                surfaceSize.height,
                 appContext.resources.configuration.densityDpi,
             )
             virtualDisplay.surface = newReader.surface
@@ -77,7 +101,9 @@ class ProjectionFrameSource(
 
     override fun close() {
         imageHandler.removeCallbacks(frameTimeout)
+        imageHandler.removeCallbacks(cachedFrameFallback)
         pendingRequest.cancel()
+        latestFrames.clear()
         virtualDisplay.release()
         imageReader.setOnImageAvailableListener(null, null)
         imageReader.close()
@@ -91,20 +117,28 @@ class ProjectionFrameSource(
 
     private fun onImageAvailable(source: ImageReader) {
         val image = source.acquireLatestImage() ?: return
-        val callback = pendingRequest.complete()
-        if (callback == null) {
-            image.close()
+        val bitmap = runCatching { image.toBitmap() }.getOrNull()
+        image.close()
+        if (bitmap == null) return
+
+        if (isProbablyBlank(bitmap)) {
+            bitmap.recycle()
             return
         }
 
-        imageHandler.removeCallbacks(frameTimeout)
-        val bitmap = runCatching { image.toBitmap() }.getOrNull()
-        image.close()
-        if (bitmap != null && isProbablyBlank(bitmap)) {
-            bitmap.recycle()
-            callback(null)
+        if (!pendingRequest.isPending) {
+            latestFrames.replace(bitmap)
+            return
+        }
+
+        runCatching { bitmap.copy(bitmap.config ?: Bitmap.Config.ARGB_8888, false) }
+            .getOrNull()
+            ?.let(latestFrames::replace)
+        if (pendingRequest.deliverIfUsable(bitmap) { true }) {
+            imageHandler.removeCallbacks(frameTimeout)
+            imageHandler.removeCallbacks(cachedFrameFallback)
         } else {
-            callback(bitmap)
+            bitmap.recycle()
         }
     }
 
@@ -167,6 +201,7 @@ class ProjectionFrameSource(
         const val SAMPLE_GRID = 12
         const val BLANK_LUMA_RANGE = 4
         const val BLANK_AVERAGE_LUMA = 8
+        const val CACHED_FRAME_DELAY_MILLIS = 350L
         const val FRAME_TIMEOUT_MILLIS = 1_500L
     }
 }

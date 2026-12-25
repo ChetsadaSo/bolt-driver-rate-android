@@ -10,36 +10,41 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.widget.TextView
 import com.chetsada.boltrate.R
+import com.chetsada.boltrate.correction.CorrectionOverlayController
 import com.chetsada.boltrate.domain.OfferValues
+import com.chetsada.boltrate.domain.RateCalculator
 import com.chetsada.boltrate.domain.RateResult
 import com.chetsada.boltrate.settings.AppSettings
 import com.chetsada.boltrate.settings.ButtonSize
 import java.text.DecimalFormat
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 class RateOverlayController(
     context: Context,
     private val settings: AppSettings,
     private val onAnalyzeRequested: () -> Unit,
-    private val onCorrectionRequested: (OfferValues) -> Unit,
 ) {
     private val appContext = context.applicationContext
     private val windowManager = appContext.getSystemService(WindowManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
     private val stateMachine = OverlayStateMachine()
+    private val correctionOverlay = CorrectionOverlayController(appContext)
     private val density = appContext.resources.displayMetrics.density
     private val touchSlop = ViewConfiguration.get(appContext).scaledTouchSlop
     private val numberFormat = DecimalFormat("0.00")
     private val distanceFormat = DecimalFormat("0.##")
     private var attached = false
-    private var currentValues: OfferValues? = null
+    private val interactionRouter = OverlayInteractionRouter(
+        onAnalyze = onAnalyzeRequested,
+        onEdit = ::showCorrection,
+    )
 
     private val textView = TextView(appContext).apply {
         gravity = Gravity.CENTER
@@ -47,10 +52,7 @@ class RateOverlayController(
         textSize = 15f
         setBackgroundResource(R.drawable.overlay_button)
         elevation = 10f * density
-        setOnClickListener {
-            val values = currentValues
-            if (values != null) onCorrectionRequested(values) else onAnalyzeRequested()
-        }
+        setOnClickListener { interactionRouter.onShortTap() }
         setOnTouchListener(DragTouchListener())
     }
 
@@ -69,7 +71,7 @@ class RateOverlayController(
         ensureAttached()
         handler.removeCallbacksAndMessages(null)
         stateMachine.collapse()
-        currentValues = null
+        correctionOverlay.dismiss()
         textView.text = appContext.getString(R.string.overlay_idle)
         textView.textSize = 15f
         textView.visibility = View.VISIBLE
@@ -87,7 +89,6 @@ class RateOverlayController(
     fun showAnalysing() {
         ensureAttached()
         stateMachine.showAnalysing()
-        currentValues = null
         textView.visibility = View.VISIBLE
         textView.text = appContext.getString(R.string.overlay_analysing)
         textView.textSize = 14f
@@ -99,7 +100,7 @@ class RateOverlayController(
     fun showResult(result: RateResult, values: OfferValues) {
         ensureAttached()
         handler.removeCallbacksAndMessages(null)
-        currentValues = values
+        interactionRouter.remember(values)
         val durationMillis = settings.resultDurationSeconds * 1_000L
         stateMachine.showResult(result, values, SystemClock.uptimeMillis(), durationMillis)
         textView.visibility = View.VISIBLE
@@ -120,7 +121,6 @@ class RateOverlayController(
         ensureAttached()
         handler.removeCallbacksAndMessages(null)
         stateMachine.showError(message)
-        currentValues = null
         textView.visibility = View.VISIBLE
         textView.text = message
         textView.textSize = 14f
@@ -134,7 +134,7 @@ class RateOverlayController(
         ensureAttached()
         handler.removeCallbacksAndMessages(null)
         stateMachine.showReview(values)
-        currentValues = values
+        interactionRouter.remember(values)
         textView.visibility = View.VISIBLE
         textView.text = appContext.getString(R.string.overlay_review)
         textView.textSize = 14f
@@ -146,6 +146,7 @@ class RateOverlayController(
 
     fun remove() {
         handler.removeCallbacksAndMessages(null)
+        correctionOverlay.dismiss()
         if (attached) {
             windowManager.removeView(textView)
             attached = false
@@ -213,7 +214,13 @@ class RateOverlayController(
         private var downRawY = 0f
         private var startX = 0
         private var startY = 0
-        private var dragging = false
+        private val gestureDetector = OverlayGestureDetector(touchSlop.toFloat())
+        private val longPress = Runnable {
+            if (gestureDetector.onLongPress() == OverlayGestureAction.LONG_PRESS) {
+                textView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                interactionRouter.onLongPress()
+            }
+        }
 
         override fun onTouch(view: View, event: MotionEvent): Boolean {
             when (event.actionMasked) {
@@ -222,23 +229,51 @@ class RateOverlayController(
                     downRawY = event.rawY
                     startX = layoutParams.x
                     startY = layoutParams.y
-                    dragging = false
+                    gestureDetector.onDown(event.rawX, event.rawY)
+                    handler.postDelayed(longPress, ViewConfiguration.getLongPressTimeout().toLong())
                     return true
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = event.rawX - downRawX
                     val dy = event.rawY - downRawY
-                    if (abs(dx) > touchSlop || abs(dy) > touchSlop) dragging = true
-                    if (dragging) moveToSafeRail(startX + dx.roundToInt(), startY + dy.roundToInt())
+                    gestureDetector.onMove(event.rawX, event.rawY)
+                    if (gestureDetector.isDragging) {
+                        handler.removeCallbacks(longPress)
+                        moveToSafeRail(startX + dx.roundToInt(), startY + dy.roundToInt())
+                    }
                     return true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!dragging) view.performClick()
+                    handler.removeCallbacks(longPress)
+                    if (gestureDetector.onUp() == OverlayGestureAction.SHORT_TAP) view.performClick()
+                    return true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    handler.removeCallbacks(longPress)
                     return true
                 }
             }
             return false
         }
+    }
+
+    private fun showCorrection(values: OfferValues) {
+        handler.removeCallbacksAndMessages(null)
+        stateMachine.showCorrection(values)
+        textView.visibility = View.INVISIBLE
+        correctionOverlay.show(
+            values = values,
+            onConfirmed = { corrected ->
+                RateCalculator.calculate(corrected)
+                    .onSuccess { result -> showResult(result, corrected) }
+                    .onFailure { showError(appContext.getString(R.string.capture_review_values)) }
+            },
+            onCancelled = {
+                RateCalculator.calculate(values)
+                    .onSuccess { result -> showResult(result, values) }
+                    .onFailure { showIdle() }
+            },
+        )
     }
 
     private companion object {

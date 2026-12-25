@@ -6,6 +6,6 @@ enum class CaptureScope {
 }
 
 object ScreenCaptureRequestPolicy {
-    fun scopeForSdk(sdkInt: Int): CaptureScope =
-        if (sdkInt >= 34) CaptureScope.DEFAULT_DISPLAY else CaptureScope.USER_CHOICE
+    @Suppress("UNUSED_PARAMETER")
+    fun scopeForSdk(sdkInt: Int): CaptureScope = CaptureScope.USER_CHOICE
 }

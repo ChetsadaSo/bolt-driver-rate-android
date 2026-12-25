@@ -15,6 +15,13 @@ class PendingFrameRequest<T>(private val timeoutMillis: Long) {
 
     fun complete(): ((T?) -> Unit)? = takeCallback()
 
+    fun deliverIfUsable(value: T, isUsable: (T) -> Boolean): Boolean {
+        if (!isPending || !isUsable(value)) return false
+        val delivery = takeCallback() ?: return false
+        delivery(value)
+        return true
+    }
+
     fun expire(nowMillis: Long): ((T?) -> Unit)? =
         if (isPending && nowMillis >= deadlineMillis) takeCallback() else null
 

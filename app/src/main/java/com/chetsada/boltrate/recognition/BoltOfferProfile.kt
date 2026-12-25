@@ -72,10 +72,6 @@ class BoltOfferProfile : OfferProfile {
             selected.fare.element.confidence,
             selected.distances.minOf { it.element.confidence },
         )
-        if (confidence < MIN_CONFIDENCE) {
-            return OfferRecognition.NeedsReview(suggestion, "low_ocr_confidence")
-        }
-
         return OfferRecognition.Recognized(requireNotNull(suggestion), confidence)
     }
 
@@ -112,6 +108,5 @@ class BoltOfferProfile : OfferProfile {
     private companion object {
         const val ORDER_EPSILON = .001f
         const val FARE_TO_DISTANCE_HEIGHT_RATIO = 1.15f
-        const val MIN_CONFIDENCE = .50f
     }
 }

@@ -4,7 +4,7 @@
     <string name="screen_subtitle">แตะปุ่มลอยบนหน้ารับงาน Bolt เพื่ออ่านยอดสุทธิและระยะทาง</string>
     <string name="permission_title">สิทธิ์ที่จำเป็น</string>
     <string name="overlay_permission_description">แสดงปุ่ม ฿/km ทับบนแอปอื่น</string>
-    <string name="capture_permission_description">จับหน้าจอเฉพาะช่วงที่เปิดใช้งาน แล้วประมวลผลในเครื่อง</string>
+    <string name="capture_permission_description">Android 14 ขึ้นไปให้เลือกแชร์เฉพาะแอป Bolt เพื่อไม่กระทบแอปธนาคาร แล้วประมวลผลในเครื่อง</string>
     <string name="grant_overlay">อนุญาตปุ่มลอย</string>
     <string name="start_button">เริ่มปุ่มลอย</string>
     <string name="stop_button">หยุดปุ่มลอย</string>
@@ -19,7 +19,7 @@
     <string name="safety_notice">ตั้งค่าและแก้ตัวเลขเฉพาะตอนรถจอดในที่ปลอดภัย</string>
     <string name="notification_channel">ปุ่มลอยคำนวณค่าเที่ยว</string>
     <string name="notification_title">ปุ่ม ฿/km กำลังทำงาน</string>
-    <string name="notification_body">แตะปุ่มลอยเพื่ออ่านค่าเที่ยว หรือกดหยุดที่นี่</string>
+    <string name="notification_body">แชร์เฉพาะ Bolt แล้วแตะปุ่มลอยเพื่ออ่านค่าเที่ยว หรือกดหยุดที่นี่</string>
     <string name="notification_stop">หยุด</string>
     <string name="capture_blank_frame">จับภาพหน้าจอไม่ได้</string>
     <string name="capture_review_values">กรุณาตรวจสอบตัวเลข</string>
@@ -32,10 +32,11 @@
     <string name="correction_trip">ระยะส่ง (กม.)</string>
     <string name="correction_total">ระยะรวม (กม.)</string>
     <string name="correction_done">เสร็จ</string>
+    <string name="correction_cancel">ยกเลิก</string>
     <string name="overlay_idle">฿/km</string>
     <string name="overlay_analysing">กำลังอ่าน…</string>
     <string name="overlay_result_format">%1$s ฿/km\n฿%2$s / %3$s km</string>
-    <string name="overlay_review">กรุณาตรวจสอบ\nแตะเพื่อแก้ไข</string>
+    <string name="overlay_review">อ่านได้บางส่วน\nกดค้างเพื่อตรวจ</string>
     <string name="update_title">อัปเดตแอป</string>
     <string name="update_status_idle">เวอร์ชันปัจจุบัน %1$s</string>
     <string name="update_status_checking">กำลังตรวจสอบเวอร์ชัน…</string>

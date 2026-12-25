@@ -48,6 +48,15 @@ class OverlayStateTest {
         assertEquals(OverlayMode.Review(values()), machine.mode)
     }
 
+    @Test
+    fun `correction mode keeps the values shown in the floating editor`() {
+        val machine = OverlayStateMachine()
+
+        machine.showCorrection(values())
+
+        assertEquals(OverlayMode.Correction(values()), machine.mode)
+    }
+
     private fun result() = RateResult(BigDecimal("74.3"), BigDecimal("11.74"))
 
     private fun values() = OfferValues(

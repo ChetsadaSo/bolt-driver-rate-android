@@ -20,8 +20,6 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.chetsada.boltrate.MainActivity
 import com.chetsada.boltrate.R
-import com.chetsada.boltrate.correction.CorrectionActivity
-import com.chetsada.boltrate.domain.OfferValues
 import com.chetsada.boltrate.overlay.RateOverlayController
 import com.chetsada.boltrate.recognition.AnalysisResult
 import com.chetsada.boltrate.recognition.BoltOfferProfile
@@ -54,6 +52,8 @@ class CaptureForegroundService : Service() {
     private var mediaProjection: MediaProjection? = null
     private var projectionCallback: MediaProjection.Callback? = null
     private var frameSource: ProjectionFrameSource? = null
+    private var pendingCapturedWidth: Int? = null
+    private var pendingCapturedHeight: Int? = null
     private var overlay: RateOverlayController? = null
     private var shuttingDown = false
 
@@ -79,6 +79,8 @@ class CaptureForegroundService : Service() {
         overlay = null
         frameSource?.close()
         frameSource = null
+        pendingCapturedWidth = null
+        pendingCapturedHeight = null
         projectionCallback?.let { callback -> mediaProjection?.unregisterCallback(callback) }
         projectionCallback = null
         mediaProjection?.stop()
@@ -124,16 +126,33 @@ class CaptureForegroundService : Service() {
                 override fun onStop() {
                     if (!shuttingDown) handleProjectionRevoked()
                 }
+
+                override fun onCapturedContentResize(width: Int, height: Int) {
+                    val source = frameSource
+                    if (source != null) {
+                        source.resize(width, height)
+                    } else {
+                        pendingCapturedWidth = width
+                        pendingCapturedHeight = height
+                    }
+                }
+
             }
             projection.registerCallback(callback, Handler(Looper.getMainLooper()))
             mediaProjection = projection
             projectionCallback = callback
             frameSource = ProjectionFrameSource(this, projection)
+            val pendingWidth = pendingCapturedWidth
+            val pendingHeight = pendingCapturedHeight
+            if (pendingWidth != null && pendingHeight != null) {
+                frameSource?.resize(pendingWidth, pendingHeight)
+                pendingCapturedWidth = null
+                pendingCapturedHeight = null
+            }
             overlay = RateOverlayController(
                 context = this,
                 settings = AppSettings(this),
                 onAnalyzeRequested = ::analyzeCurrentScreen,
-                onCorrectionRequested = ::openCorrection,
             ).also { it.showIdle() }
             secondaryOcrEngine = TesseractOcrEngine(this).also { engine ->
                 serviceScope.launch {
@@ -160,8 +179,8 @@ class CaptureForegroundService : Service() {
 
         CaptureStartSequence.start(
             hideOverlay = controller::hideForCapture,
-            requestFrame = {
-                source.captureNextFrame { bitmap ->
+            requestFrame = { onArmed ->
+                source.captureNextFrame(onArmed) { bitmap ->
                     serviceScope.launch {
                         if (bitmap == null) {
                             coordinator.onFrameResult(false)
@@ -221,14 +240,6 @@ class CaptureForegroundService : Service() {
                     }
                 }
             },
-        )
-    }
-
-    private fun openCorrection(values: OfferValues) {
-        overlay?.showIdle()
-        startActivity(
-            CorrectionActivity.createIntent(this, values)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
     }
 

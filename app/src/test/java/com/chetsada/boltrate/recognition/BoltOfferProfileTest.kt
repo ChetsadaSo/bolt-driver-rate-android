@@ -298,7 +298,7 @@ class BoltOfferProfileTest {
     }
 
     @Test
-    fun `requires review when OCR confidence is below threshold`() {
+    fun `recognizes complete valid values even when OCR confidence is low`() {
         val result = profile.recognize(
             listOf(
                 e("฿872.45", .07f, .57f, .51f, .64f, confidence = .2f),
@@ -307,7 +307,10 @@ class BoltOfferProfileTest {
             ),
         )
 
-        assertTrue(result is OfferRecognition.NeedsReview)
+        val recognized = result.recognized()
+        assertEquals("872.45".bd(), recognized.values.fare)
+        assertEquals("1.3".bd(), recognized.values.pickupKm)
+        assertEquals("73".bd(), recognized.values.tripKm)
     }
 
     private fun OfferRecognition.recognized(): OfferRecognition.Recognized {

@@ -33,4 +33,19 @@ class PendingFrameRequestTest {
         assertEquals("frame", delivered)
         assertNull(request.expire(nowMillis = 3_000))
     }
+
+    @Test
+    fun `blank frame keeps waiting and the following content frame completes the request`() {
+        val request = PendingFrameRequest<String>(timeoutMillis = 1_500)
+        var delivered: String? = null
+        request.start(nowMillis = 1_000) { delivered = it }
+
+        assertFalse(request.deliverIfUsable("blank") { false })
+        assertTrue(request.isPending)
+        assertNull(delivered)
+
+        assertTrue(request.deliverIfUsable("content") { true })
+        assertFalse(request.isPending)
+        assertEquals("content", delivered)
+    }
 }
