@@ -1,15 +1,10 @@
 <resources>
     <style name="Theme.DriverRate" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
-        <item name="android:windowLightStatusBar">true</item>
-        <item name="android:navigationBarColor">#F7F9F7</item>
-        <item name="android:statusBarColor">#F7F9F7</item>
-    </style>
-    <style name="Theme.DriverRate.Correction" parent="android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:windowIsTranslucent">true</item>
-        <item name="android:windowBackground">@android:color/transparent</item>
-        <item name="android:colorAccent">#16784A</item>
-        <item name="android:windowNoTitle">true</item>
-        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:navigationBarColor">#0B1220</item>
+        <item name="android:statusBarColor">#0B1220</item>
+        <item name="android:colorAccent">#3B82F6</item>
     </style>
 </resources>

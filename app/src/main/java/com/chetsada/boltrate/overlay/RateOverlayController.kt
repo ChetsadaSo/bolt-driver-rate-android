@@ -1,14 +1,22 @@
 package com.chetsada.boltrate.overlay
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Point
 import android.graphics.Rect
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.RelativeSizeSpan
+import android.text.style.StyleSpan
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -50,7 +58,9 @@ class RateOverlayController(
         gravity = Gravity.CENTER
         setTextColor(Color.WHITE)
         textSize = 15f
-        setBackgroundResource(R.drawable.overlay_button)
+        setTypeface(typeface, Typeface.BOLD)
+        includeFontPadding = false
+        setPadding(dp(10), dp(6), dp(10), dp(6))
         elevation = 10f * density
         setOnClickListener { interactionRouter.onShortTap() }
         setOnTouchListener(DragTouchListener())
@@ -73,7 +83,10 @@ class RateOverlayController(
         stateMachine.collapse()
         correctionOverlay.dismiss()
         textView.text = appContext.getString(R.string.overlay_idle)
+        textView.contentDescription = appContext.getString(R.string.overlay_idle_description)
         textView.textSize = 15f
+        textView.setTextColor(Color.WHITE)
+        textView.background = rippleBackground(BLUE, 999)
         textView.visibility = View.VISIBLE
         layoutParams.width = idleSizePx()
         layoutParams.height = idleSizePx()
@@ -91,7 +104,10 @@ class RateOverlayController(
         stateMachine.showAnalysing()
         textView.visibility = View.VISIBLE
         textView.text = appContext.getString(R.string.overlay_analysing)
+        textView.contentDescription = textView.text
         textView.textSize = 14f
+        textView.setTextColor(Color.WHITE)
+        textView.background = rippleBackground(NAVY, 18, BLUE, 2)
         layoutParams.width = dp(126)
         layoutParams.height = dp(54)
         moveToSafeRail(layoutParams.x, layoutParams.y)
@@ -104,15 +120,19 @@ class RateOverlayController(
         val durationMillis = settings.resultDurationSeconds * 1_000L
         stateMachine.showResult(result, values, SystemClock.uptimeMillis(), durationMillis)
         textView.visibility = View.VISIBLE
-        textView.textSize = 15f
-        textView.text = appContext.getString(
+        textView.textSize = 17f
+        val label = appContext.getString(
             R.string.overlay_result_format,
             numberFormat.format(result.bahtPerKm),
             numberFormat.format(values.fare),
             distanceFormat.format(result.totalKm),
         )
-        layoutParams.width = dp(190)
-        layoutParams.height = dp(76)
+        textView.text = styledResult(label)
+        textView.contentDescription = label
+        textView.setTextColor(Color.WHITE)
+        textView.background = rippleBackground(NAVY, 18, BLUE, 2)
+        layoutParams.width = dp(196)
+        layoutParams.height = dp(80)
         moveToSafeRail(layoutParams.x, layoutParams.y)
         handler.postDelayed(::showIdle, durationMillis)
     }
@@ -123,7 +143,10 @@ class RateOverlayController(
         stateMachine.showError(message)
         textView.visibility = View.VISIBLE
         textView.text = message
+        textView.contentDescription = message
         textView.textSize = 14f
+        textView.setTextColor(Color.WHITE)
+        textView.background = rippleBackground(ERROR, 18)
         layoutParams.width = dp(180)
         layoutParams.height = dp(58)
         moveToSafeRail(layoutParams.x, layoutParams.y)
@@ -137,7 +160,10 @@ class RateOverlayController(
         interactionRouter.remember(values)
         textView.visibility = View.VISIBLE
         textView.text = appContext.getString(R.string.overlay_review)
+        textView.contentDescription = textView.text
         textView.textSize = 14f
+        textView.setTextColor(Color.WHITE)
+        textView.background = rippleBackground(WARNING, 18)
         layoutParams.width = dp(190)
         layoutParams.height = dp(68)
         moveToSafeRail(layoutParams.x, layoutParams.y)
@@ -206,6 +232,44 @@ class RateOverlayController(
     )
 
     private fun dp(value: Int): Int = (value * density).roundToInt()
+
+    private fun styledResult(label: String): SpannableString {
+        val text = SpannableString(label)
+        val lineBreak = label.indexOf('\n').takeIf { it >= 0 } ?: label.length
+        text.setSpan(StyleSpan(Typeface.BOLD), 0, lineBreak, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        if (lineBreak < label.length) {
+            text.setSpan(
+                RelativeSizeSpan(.76f),
+                lineBreak + 1,
+                label.length,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+            )
+        }
+        return text
+    }
+
+    private fun roundedBackground(
+        color: Int,
+        radius: Int,
+        strokeColor: Int? = null,
+        strokeWidth: Int = 0,
+    ) = GradientDrawable().apply {
+        shape = GradientDrawable.RECTANGLE
+        setColor(color)
+        cornerRadius = dp(radius).toFloat()
+        if (strokeColor != null && strokeWidth > 0) setStroke(dp(strokeWidth), strokeColor)
+    }
+
+    private fun rippleBackground(
+        color: Int,
+        radius: Int,
+        strokeColor: Int? = null,
+        strokeWidth: Int = 0,
+    ) = RippleDrawable(
+        ColorStateList.valueOf(Color.argb(72, 255, 255, 255)),
+        roundedBackground(color, radius, strokeColor, strokeWidth),
+        null,
+    )
 
     private fun Rect.toIntRect() = IntRect(left, top, right, bottom)
 
@@ -279,5 +343,9 @@ class RateOverlayController(
     private companion object {
         const val ERROR_DURATION_MILLIS = 4_000L
         const val REVIEW_DURATION_MILLIS = 6_000L
+        val NAVY = Color.parseColor("#0F172A")
+        val BLUE = Color.parseColor("#2563EB")
+        val ERROR = Color.parseColor("#B91C1C")
+        val WARNING = Color.parseColor("#92400E")
     }
 }

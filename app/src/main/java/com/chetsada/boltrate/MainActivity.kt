@@ -18,6 +18,9 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,23 +28,38 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.chetsada.boltrate.settings.AppSettings
 import com.chetsada.boltrate.settings.ButtonSize
@@ -59,6 +77,8 @@ import com.chetsada.boltrate.update.UpdateClient
 import com.chetsada.boltrate.update.UpdateInstaller
 import com.chetsada.boltrate.update.UpdateStateMachine
 import com.chetsada.boltrate.update.UpdateUiState
+import com.chetsada.boltrate.ui.BoltRateColors
+import com.chetsada.boltrate.ui.BoltRateTheme
 import java.io.File
 import kotlinx.coroutines.launch
 
@@ -112,7 +132,7 @@ class MainActivity : ComponentActivity() {
         refreshState()
 
         setContent {
-            MaterialTheme {
+            BoltRateTheme {
                 screenState?.let { state ->
                     SetupScreen(
                         state = state,
@@ -258,45 +278,229 @@ private fun SetupScreen(
     currentVersion: String,
     onUpdateAction: () -> Unit,
 ) {
-    Surface(modifier = Modifier.fillMaxSize()) {
+    Surface(
+        color = MaterialTheme.colorScheme.background,
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        Box(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .widthIn(max = 640.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+            ) {
+                ScreenHeader()
+                StatusCard(state = state, onPrimaryAction = onPrimaryAction)
+                QuickGuide()
+                SettingsCard(
+                    state = state,
+                    onButtonSize = onButtonSize,
+                    onDuration = onDuration,
+                    onResetPosition = onResetPosition,
+                )
+                UpdateCard(
+                    state = updateState,
+                    currentVersion = currentVersion,
+                    onAction = onUpdateAction,
+                )
+                PrivacyNote()
+                Spacer(Modifier.height(8.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScreenHeader() {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = stringResource(R.string.app_name),
+            style = MaterialTheme.typography.labelLarge,
+            color = BoltRateColors.Success,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(
+            text = stringResource(R.string.screen_title),
+            style = MaterialTheme.typography.headlineLarge,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(
+            text = stringResource(R.string.screen_subtitle),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun StatusCard(state: SetupUiState, onPrimaryAction: () -> Unit) {
+    val running = state.captureState == CaptureState.RUNNING
+    val revoked = state.captureState == CaptureState.REVOKED
+    val statusColor = when {
+        running -> BoltRateColors.Success
+        revoked -> BoltRateColors.Warning
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val title = when {
+        !state.overlayGranted -> stringResource(R.string.status_permission_title)
+        running -> stringResource(R.string.status_running_title)
+        revoked -> stringResource(R.string.status_expired_title)
+        else -> stringResource(R.string.status_stopped_title)
+    }
+    val description = when {
+        !state.overlayGranted -> stringResource(R.string.status_permission_body)
+        running -> stringResource(R.string.status_running_body)
+        revoked -> stringResource(R.string.status_expired_body)
+        else -> stringResource(R.string.status_stopped_body)
+    }
+    val action = when {
+        !state.overlayGranted -> stringResource(R.string.grant_overlay)
+        running -> stringResource(R.string.stop_button)
+        else -> stringResource(R.string.start_button)
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+    ) {
         Column(
-            modifier = Modifier
-                .verticalScroll(rememberScrollState())
-                .padding(24.dp),
+            modifier = Modifier.padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(12.dp)
+                        .clip(CircleShape)
+                        .background(statusColor),
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = description,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (running) {
+                OutlinedButton(
+                    onClick = onPrimaryAction,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = BoltRateColors.Error),
+                    border = BorderStroke(1.dp, BoltRateColors.Error.copy(alpha = .7f)),
+                ) {
+                    Text(action, fontWeight = FontWeight.SemiBold)
+                }
+            } else {
+                Button(
+                    onClick = onPrimaryAction,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    shape = RoundedCornerShape(14.dp),
+                ) {
+                    Text(action, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickGuide() {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
             Text(
-                text = stringResource(R.string.screen_title),
-                style = MaterialTheme.typography.headlineMedium,
+                stringResource(R.string.quick_guide_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            GuideStep(
+                "1",
+                stringResource(R.string.quick_guide_tap),
+                stringResource(R.string.quick_guide_tap_body),
+            )
+            GuideStep(
+                "2",
+                stringResource(R.string.quick_guide_hold),
+                stringResource(R.string.quick_guide_hold_body),
+            )
+        }
+    }
+}
+
+@Composable
+private fun GuideStep(number: String, title: String, body: String) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(BoltRateColors.RouteBlueSoft),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(number, color = BoltRateColors.RouteBlue, fontWeight = FontWeight.Bold)
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.SemiBold)
+            Text(
+                body,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsCard(
+    state: SetupUiState,
+    onButtonSize: (ButtonSize) -> Unit,
+    onDuration: (Int) -> Unit,
+    onResetPosition: () -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+    ) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                stringResource(R.string.settings_title),
+                style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                text = stringResource(R.string.screen_subtitle),
-                style = MaterialTheme.typography.bodyLarge,
+                stringResource(R.string.button_size),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-
-            InfoCard(
-                title = stringResource(R.string.permission_title),
-                lines = listOf(
-                    stringResource(R.string.overlay_permission_description),
-                    stringResource(R.string.capture_permission_description),
-                ),
-            )
-
-            Button(
-                onClick = onPrimaryAction,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    when {
-                        !state.overlayGranted -> stringResource(R.string.grant_overlay)
-                        state.captureState == CaptureState.RUNNING -> stringResource(R.string.stop_button)
-                        else -> stringResource(R.string.start_button)
-                    },
-                )
-            }
-
-            Text(stringResource(R.string.button_size), fontWeight = FontWeight.SemiBold)
             ChoiceRow(
                 choices = listOf(
                     ButtonSize.SMALL to stringResource(R.string.small),
@@ -306,29 +510,22 @@ private fun SetupScreen(
                 selected = state.buttonSize,
                 onSelected = onButtonSize,
             )
-
-            Text(stringResource(R.string.result_duration), fontWeight = FontWeight.SemiBold)
+            Text(
+                stringResource(R.string.result_duration),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             ChoiceRow(
                 choices = listOf(3, 4, 6).map { it to stringResource(R.string.seconds_format, it) },
                 selected = state.resultDurationSeconds,
                 onSelected = onDuration,
             )
-
-            OutlinedButton(onClick = onResetPosition, modifier = Modifier.fillMaxWidth()) {
+            TextButton(
+                onClick = onResetPosition,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            ) {
                 Text(stringResource(R.string.reset_position))
             }
-
-            UpdateCard(
-                state = updateState,
-                currentVersion = currentVersion,
-                onAction = onUpdateAction,
-            )
-
-            Spacer(Modifier.height(4.dp))
-            InfoCard(
-                title = stringResource(R.string.privacy_notice),
-                lines = listOf(stringResource(R.string.safety_notice)),
-            )
         }
     }
 }
@@ -343,15 +540,9 @@ private fun UpdateCard(
         UpdateUiState.Idle -> stringResource(R.string.update_status_idle, currentVersion)
         UpdateUiState.Checking -> stringResource(R.string.update_status_checking)
         UpdateUiState.Current -> stringResource(R.string.update_status_current, currentVersion)
-        is UpdateUiState.Available -> stringResource(
-            R.string.update_status_available,
-            state.release.versionName,
-        )
+        is UpdateUiState.Available -> stringResource(R.string.update_status_available, state.release.versionName)
         is UpdateUiState.Downloading -> stringResource(R.string.update_status_downloading)
-        is UpdateUiState.ReadyToInstall -> stringResource(
-            R.string.update_status_ready,
-            state.release.versionName,
-        )
+        is UpdateUiState.ReadyToInstall -> stringResource(R.string.update_status_ready, state.release.versionName)
         UpdateUiState.Error -> stringResource(R.string.update_status_error)
     }
     val button = when (state) {
@@ -362,41 +553,71 @@ private fun UpdateCard(
         -> stringResource(R.string.update_please_wait)
         else -> stringResource(R.string.update_check)
     }
+    val busy = state == UpdateUiState.Checking || state is UpdateUiState.Downloading
 
     Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(stringResource(R.string.update_title), fontWeight = FontWeight.SemiBold)
-            Text(status)
-            Button(
-                onClick = onAction,
-                enabled = state != UpdateUiState.Checking && state !is UpdateUiState.Downloading,
+            Row(
                 modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(button)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.update_title), fontWeight = FontWeight.Bold)
+                    Text(
+                        status,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (busy) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(22.dp),
+                        strokeWidth = 2.dp,
+                    )
+                }
+            }
+            OutlinedButton(
+                onClick = onAction,
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                Text(button, fontWeight = FontWeight.SemiBold)
             }
         }
     }
 }
 
 @Composable
-private fun InfoCard(title: String, lines: List<String>) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        modifier = Modifier.fillMaxWidth(),
+private fun PrivacyNote() {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(title, fontWeight = FontWeight.SemiBold)
-            lines.forEach { Text("• $it") }
-        }
+        Text(
+            text = stringResource(R.string.privacy_title),
+            style = MaterialTheme.typography.labelLarge,
+            color = BoltRateColors.Success,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(
+            text = stringResource(R.string.privacy_notice),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = stringResource(R.string.safety_notice),
+            style = MaterialTheme.typography.bodySmall,
+            color = BoltRateColors.Warning,
+        )
     }
 }
 
@@ -407,17 +628,37 @@ private fun <T> ChoiceRow(
     onSelected: (T) -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         choices.forEach { (value, label) ->
-            if (value == selected) {
-                Button(onClick = { onSelected(value) }, modifier = Modifier.weight(1f)) {
-                    Text(label)
-                }
-            } else {
-                OutlinedButton(onClick = { onSelected(value) }, modifier = Modifier.weight(1f)) {
-                    Text(label)
+            val isSelected = value == selected
+            Surface(
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .selectable(
+                        selected = isSelected,
+                        onClick = { onSelected(value) },
+                        role = Role.RadioButton,
+                    ),
+                shape = RoundedCornerShape(10.dp),
+                color = if (isSelected) BoltRateColors.RouteBlue else Color.Transparent,
+                contentColor = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+            ) {
+                Box(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = label,
+                        textAlign = TextAlign.Center,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    )
                 }
             }
         }
